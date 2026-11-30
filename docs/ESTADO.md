@@ -1,6 +1,6 @@
 # Estado do Harness Engineering
 
-**Atualizado em 22/11/2026.** Único lugar com status; teto de 5 KB (`.harness/docs-policy.json`). Detalhe e prova
+**Atualizado em 29/11/2026.** Único lugar com status; teto de 5 KB (`.harness/docs-policy.json`). Detalhe e prova
 de cada linha até 21/11: [historico/ESTADO_ATE_2026-11-21.md](historico/ESTADO_ATE_2026-11-21.md). Ao concluir uma
 entrega, troque a linha dela; o que não couber vai para `docs/evidence/`.
 
@@ -43,6 +43,8 @@ hook de documentos instalado no Claude Code e no Codex. Esta pasta é só de des
 7. HE-OPS-02: o dono desliga o parallax-threejs na conta (6 servidores voltaram em minutos); "arquivar ao fechar
    o PR" ficou desligado de propósito (a sessão segue depois do merge).
 8. Métricas: uma linha em `metricas/registro.csv` por entrega.
+9. Code Mode do Claude Code (CLI ≥ 2.1.323, ligar só com autorização): ensaiar o hook de documentos com ele
+   ligado (`PreToolUse` por dentro do código e `Stop`).
 
 ## 3. Problemas abertos
 
