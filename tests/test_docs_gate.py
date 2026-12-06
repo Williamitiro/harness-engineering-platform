@@ -561,6 +561,7 @@ class HookTests(GateCase):
         self.old_policy()
         self.write("AGENTS.md", "r" * 250 + "\n")
         self.dated(1_450_000_000, "commit", "-qam", "acima do teto")
+        trunk = git(self.repo, "branch", "--show-current")  # main or master, as git init chose (CI: master)
         git(self.repo, "branch", "lane")
         self.write("AGENTS.md", "r" * 260 + "\n")
         self.write("docs/NOVO.md", "veio da main\n")
@@ -568,7 +569,7 @@ class HookTests(GateCase):
         self.dated(1_500_000_000, "commit", "-qm", "outra lane cresceu na main")
         self.set_origin_main()
         self.dated(1_550_000_000, "checkout", "-q", "lane")
-        self.dated(1_700_000_000, "merge", "-q", "--no-edit", "main")
+        self.dated(1_700_000_000, "merge", "-q", "--no-edit", trunk)
         self.assertIsNone(self.stop_with_start(1_600_000_000))
         self.write("AGENTS.md", "r" * 270 + "\n")  # and what the session adds on top still counts
         self.assertIn("AGENTS.md: regra orcamento", self.stop_with_start(1_600_000_000)["reason"])
