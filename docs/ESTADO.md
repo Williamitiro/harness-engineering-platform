@@ -1,6 +1,6 @@
 # Estado do Harness Engineering
 
-**Atualizado em 22/11/2026.** Único lugar com status; teto de 5 KB (`.harness/docs-policy.json`). Detalhe e prova
+**Atualizado em 06/12/2026.** Único lugar com status; teto de 5 KB (`.harness/docs-policy.json`). Detalhe e prova
 de cada linha até 21/11: [historico/ESTADO_ATE_2026-11-21.md](historico/ESTADO_ATE_2026-11-21.md). Ao concluir uma
 entrega, troque a linha dela; o que não couber vai para `docs/evidence/`.
 
@@ -24,6 +24,7 @@ hook de documentos instalado no Claude Code e no Codex. Esta pasta é só de des
 | CI (Linux + Windows, actions por SHA) | ✅ | `.github/workflows/quality.yml` |
 | **Organização de documentos (HE-DOC-02)**: `docs-plan`, `docs-check` (lugar, orçamento, índice), hook `PreToolUse`+`Stop` para Claude Code e Codex, `docs-hook-plan/install/verify/remove`, `action.yml`; política e limpeza deste repositório | ✅ na `v1.3.0`, hook instalado. **Claude Code: PASS** no ensaio real (lugar, orçamento e `Stop`). Codex: `NOT_RUN` | 38 testes offline; revisão do PR #17 (10 achados corrigidos); `evidence/HE_DOC_02_ENSAIO_CLAUDE_2026-11-21.json` |
 | **Caminho único de documentos (HE-DOC-04)**: `setup-harness` com etapa de documentos e limpeza; `project-verify` com `docs` (`null` sem planta) | ✅ desde a `v1.4.1` (duas revisões independentes) | suíte offline PASS; `evidence/HE_DOC_04_VERIFICACAO_2026-11-22.json`, `evidence/HE_DOC_04_1_REVISAO_2026-11-22.json` |
+| **`Stop` vê commit e merge da sessão (HE-DOC-05)** | ✅ código; entra na próxima tag | 4 testes, mutação pega; caso real de 03/12 barrado: `evidence/HE_DOC_05_STOP_2026-12-06.json` |
 | **Recursos do computador (HE-OPS-01/02)**: `resource-check`, `resource-clean plan/apply`, skill `limpeza-de-disco` | ✅ `v1.5.1` instalada; 22/11: limpeza 18,2 → 35,9 GB livres; 3 backups (5,5 GB) no OneDrive, conferidos e "só online" (o espaço volta quando o envio terminar) | 51 testes; mutações pegas; `evidence/HE_OPS_01_RESOURCE_CHECK_2026-11-22.json` |
 | JEV via HTTPS | ✅ código; smoke relatado | `scripts/jev_http.py` |
 | Isolamento G1 | ⚠️ só MXC do Codex observado | `evidence/HE_JEV_007A_*.json` |
@@ -34,7 +35,7 @@ hook de documentos instalado no Claude Code e no Codex. Esta pasta é só de des
 1. **HE-DOC-02, o que falta: o Codex.** Aprovar o hook em `/hooks` e repetir os 3 ensaios (ou `BLOCKED_*` factual no
    Windows). A mensagem do orçamento corrigida no ensaio só chega ao hook instalado na próxima tag. Pendente do
    operador: o plano do GitHub (proteção de branch em privado).
-2. **HE-DOC-03 fechado (22/11):** 11 repositórios `PASS`, 2 pulados, 3 esperam PRs (`evidence/HE_DOC_03_REPOS.json`).
+2. **HE-DOC-03 (06/12):** 10 `PASS`, 2 pulados, 2 esperam PRs; `videos-motions` regrediu (`AGENTS.md` 12,1 KB); `frontend-resiplac` com o PR #8 (`evidence/HE_DOC_03_REPOS.json`).
 3. **Limitações na `v1.5.0`:** `verify` byte a byte (Windows com autocrlf: `EDITED_BY_PROJECT`, lado seguro);
    planta com um índice só (7 índices de assunto do `modelo-de-negocio-resiplac` sem conferência).
 4. Rodar `scripts/daily_report.py` no fim do dia e anotar aqui o que falhar.
