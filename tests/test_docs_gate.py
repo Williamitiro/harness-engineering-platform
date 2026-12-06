@@ -508,6 +508,88 @@ class HookTests(GateCase):
             self.assertNotIn("ANTIGO.md", d.hook(event)["reason"])
         self.assertIsNone(d.session_start({"transcript_path": str(self.repo / "nao-existe.jsonl")}))
 
+    def dated(self, when, *args):
+        """git with a fixed committer date: the reflog entry gets it, so HEAD@{date} is deterministic."""
+        env = {**os.environ, "GIT_COMMITTER_DATE": f"@{when} +0000", "GIT_AUTHOR_DATE": f"@{when} +0000"}
+        subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, env=env)
+
+    def old_policy(self):
+        """The base commit dated before every session in these tests (reflog dates must be in order)."""
+        with unittest.mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": "@1400000000 +0000",
+                                                   "GIT_AUTHOR_DATE": "@1400000000 +0000"}):
+            return self.with_policy()
+
+    def stop_with_start(self, start):
+        event = {"hook_event_name": "Stop", "cwd": str(self.repo), "stop_hook_active": False}
+        with unittest.mock.patch.object(d, "session_start", return_value=start):
+            return d.hook(event)
+
+    def test_stop_sees_growth_committed_in_the_session(self):
+        # HE-DOC-05: videos-motions 03/12 — the AGENTS.md grew and was committed in the same turn; Stop
+        # compared with HEAD and saw nothing.
+        self.old_policy()
+        self.write("AGENTS.md", "r" * 250 + "\n")
+        self.dated(1_500_000_000, "commit", "-qam", "acima do teto antes da sessão")
+        self.assertIsNone(self.stop_with_start(1_600_000_000))  # legacy above the limit does not hold
+        self.write("AGENTS.md", "r" * 260 + "\n")
+        self.dated(1_700_000_000, "commit", "-qam", "cresceu na sessão")
+        answer = self.stop_with_start(1_600_000_000)
+        self.assertIn("AGENTS.md: regra orcamento", answer["reason"])
+        self.assertEqual(d.session_base(self.repo, 1_600_000_000), git(self.repo, "rev-parse", "HEAD~1"))
+
+    def test_stop_sees_growth_brought_by_a_merge(self):
+        # HE-DOC-05: videos-motions 27/11 — a merge of an old branch put back text that had been cut.
+        self.old_policy()
+        self.dated(1_500_000_000, "checkout", "-qb", "antiga")
+        self.write("AGENTS.md", "r" * 250 + "\n")
+        self.dated(1_500_000_100, "commit", "-qam", "texto antigo")
+        self.dated(1_500_000_200, "checkout", "-q", "-")
+        self.write("docs/SPEC.md", "spec nova\n")
+        self.dated(1_500_000_300, "commit", "-qam", "main andou")
+        self.set_origin_main()  # the remote has main without the old text: still the session's merge
+        self.dated(1_700_000_000, "merge", "-q", "--no-edit", "antiga")
+        answer = self.stop_with_start(1_600_000_000)
+        self.assertIn("AGENTS.md: regra orcamento", answer["reason"])
+
+    def set_origin_main(self):
+        git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(self.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
+    def test_stop_does_not_blame_the_session_for_what_main_brought(self):
+        # Review of HE-DOC-05: another lane grew AGENTS.md (already above the limit) on main; this session
+        # only merged main in. Measured against main too, nothing grew.
+        self.old_policy()
+        self.write("AGENTS.md", "r" * 250 + "\n")
+        self.dated(1_450_000_000, "commit", "-qam", "acima do teto")
+        trunk = git(self.repo, "branch", "--show-current")  # main or master, as git init chose (CI: master)
+        git(self.repo, "branch", "lane")
+        self.write("AGENTS.md", "r" * 260 + "\n")
+        self.write("docs/NOVO.md", "veio da main\n")
+        self.dated(1_500_000_000, "add", "-A")
+        self.dated(1_500_000_000, "commit", "-qm", "outra lane cresceu na main")
+        self.set_origin_main()
+        self.dated(1_550_000_000, "checkout", "-q", "lane")
+        self.dated(1_700_000_000, "merge", "-q", "--no-edit", trunk)
+        self.assertIsNone(self.stop_with_start(1_600_000_000))
+        self.write("AGENTS.md", "r" * 270 + "\n")  # and what the session adds on top still counts
+        self.assertIn("AGENTS.md: regra orcamento", self.stop_with_start(1_600_000_000)["reason"])
+
+    def test_stop_ignores_commits_from_before_the_session(self):
+        self.old_policy()
+        self.write("SOLTO.md")
+        self.dated(1_500_000_000, "add", "-A")
+        self.dated(1_500_000_000, "commit", "-qm", "antes da sessão")
+        # mtime stays current: only the right base (the commit at the start) keeps SOLTO.md out (review).
+        self.assertIsNone(self.stop_with_start(1_600_000_000))
+
+    def test_session_base_without_start_or_reflog_is_none(self):
+        self.old_policy()
+        self.assertIsNone(d.session_base(self.repo, None))
+        git(self.repo, "reflog", "expire", "--expire=all", "--all")
+        self.assertIsNone(d.session_base(self.repo, 1_600_000_000))
+        self.write("SOLTO.md")
+        self.assertIn("SOLTO.md", self.stop_with_start(0)["reason"])  # falls back to HEAD
+
     def test_stop_blocks_once(self):
         self.with_policy()
         self.write("SOLTO.md")

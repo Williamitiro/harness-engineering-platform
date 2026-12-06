@@ -1,12 +1,14 @@
 {
   "id": "HE-DOC-03",
-  "updated": "2026-11-22",
+  "updated": "2026-12-06",
   "what": "situação da organização de documentos por repositório; a Fase 2 atualiza uma linha por repositório",
   "legend": {
     "PASS": "planta no main e documentos PASS no project-verify (que inclui o docs-verify); sem .harness/manifest.json o project-verify dá NOT_ATTACHED e o PASS é o do docs-verify (williamitiro-web, harness-engineering-platform)",
     "SKIPPED_BY_OWNER": "pulado por decisão do dono",
     "BLOCKED_OPEN_PR": "espera PR aberto do próprio repositório; nada foi gravado",
-    "null": "não observado"
+    "null": "não observado",
+    "REGRESSED": "passou na Fase 2 e falhou depois no docs-verify da origin/main atual",
+    "PR_OPEN": "planta num PR aberto; nada na main ainda"
   },
   "repos": [
     {
@@ -66,15 +68,15 @@
     },
     {
       "repo": "videos-motions",
-      "status": "PASS",
+      "status": "REGRESSED",
       "planta_no_main": true,
       "pr": "Williamitiro/video-motion#38",
       "merge_sha": "11625cdf8189d4d115797353b884768eb734c035",
       "project_verify": "OK",
-      "docs": "PASS",
+      "docs": "FAIL",
       "o_que": "AGENTS.md 18576 -> 9758 B (teto 10240); 21 auditorias superadas arquivadas no lugar",
-      "pendencia": "PR #31 do repositório precisa de rebase: a Regra nº 4 vira linha de gatilho para o guia §16",
-      "verified": "2026-11-22 (PR lido no GitHub e conferido em clone, antes do merge)"
+      "pendencia": "AGENTS.md 9758 -> 12102 B (teto 10240): merge de branch antiga em 27/11 (Regra nº 4 de volta) e script com commit no mesmo turno em 03/12; nenhum CI no repositório. Causa no Harness corrigida no HE-DOC-05",
+      "verified": "2026-12-06 (docs-verify da origin/main 04fe574, só leitura)"
     },
     {
       "repo": "modelo-de-negocio-resiplac",
@@ -164,12 +166,17 @@
     },
     {
       "repo": "frontend-resiplac",
-      "status": "BLOCKED_OPEN_PR",
-      "planta_no_main": null,
-      "motivo": "5 arquivos não salvos na cópia local; PRs #4 (cria AGENTS.md), #5 e #6 abertos",
-      "proximo": "/setup-harness depois dos PRs"
+      "status": "PR_OPEN",
+      "planta_no_main": false,
+      "pr": "Williamitiro/frontend-resiplac#8",
+      "project_verify": "OK",
+      "docs": "PASS",
+      "o_que": "Harness ligado; planta com README.md como índice, datados como evidência, 3 superados arquivados no lugar; estado null até os PRs #5 e #6; 5 regras de trabalho no AGENTS.md",
+      "pendencia": "PR #4 cria AGENTS.md e CLAUDE.md e vai conflitar; 4 documentos vigentes dos PRs #5 e #6 precisarão de link no README; sem CI",
+      "verified": "2026-12-06 (na branch do PR: docs-check, também contra origin/main, e project-verify OK)"
     }
   ],
   "phase2": "fechada em 22/11/2026",
-  "harness_version_installed": "v1.5.0 (hashes conferidos; descoberta em runtime NOT_RUN)"
+  "harness_version_installed": "v1.5.0 (hashes conferidos; descoberta em runtime NOT_RUN)",
+  "phase3": "06/12/2026: docs-verify da origin/main de cada repositório; modelo-de-negocio-resiplac PASS (falha inicial era cópia incompleta por caminho longo no Windows)"
 }
