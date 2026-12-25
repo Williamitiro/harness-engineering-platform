@@ -1,0 +1,51 @@
+{
+  "id": "HE-DOC-05",
+  "date": "2026-12-06",
+  "status": "PASS",
+  "what": "o hook Stop compara com o HEAD do início da sessão (reflog), não com o HEAD atual",
+  "cause": {
+    "repo": "videos-motions",
+    "agents_md_bytes": {
+      "2026-11-22": 9758,
+      "2026-11-24": 9883,
+      "2026-11-27": 11910,
+      "2026-12-03": 12102
+    },
+    "limit": 10240,
+    "how": [
+      "27/11: merge local de branch antiga (canonizar-metodo-ideia-d) trouxe de volta a Regra nº 4",
+      "03/12: AGENTS.md editado por script Node no shell e commit no mesmo turno; o Stop comparava com o HEAD e não viu"
+    ],
+    "ci": null
+  },
+  "real_case": {
+    "session_worktree": "videos-motions/.claude/worktrees/regras-roteiro-copia-fixada-395487",
+    "mode": "só leitura; run_check com a hora de início do transcript da sessão",
+    "start_commit": "05bbc67 (HEAD no início da sessão, pelo reflog)",
+    "installed_v1_5_1": "Stop sem saída (deixou passar)",
+    "this_branch_main_de_03_12": "DOCS_CHECK_FAIL: AGENTS.md regra orcamento, 11910 -> 12102 bytes",
+    "this_branch_main_de_hoje": "DOCS_CHECK_PASS: o trabalho já está na origin/main (limite declarado na SPEC §11.3)"
+  },
+  "tests": {
+    "new": 5,
+    "mutations": [
+      "sem a base do início: os 2 testes de crescimento falham",
+      "sem a origin/HEAD: o teste da main falha",
+      "base errada (primeiro commit): o teste de commit anterior falha"
+    ],
+    "suite": "414 testes, OK (2 skipped), JEV_REAL_INTEGRATION=0, python -W error, Windows"
+  },
+  "limits": [
+    "hook de git no commit e CI onde não há continuam fora",
+    "sem reflog ou sem a hora de início (Linux) compara com o HEAD, como antes",
+    "entra na máquina só com a próxima tag instalada"
+  ],
+  "review": {
+    "by": "subagente independente, só o diff",
+    "findings": [
+      "Stop culpava a sessão pelo que veio da main (corrigido: mede também contra origin/HEAD)",
+      "teste de commit anterior à sessão não provava a base (corrigido: sem utime; mutação pega)",
+      "resumo do HE-DOC-03 no ESTADO omitia pulados e bloqueados (corrigido)"
+    ]
+  }
+}

@@ -19,6 +19,7 @@ writes made by shell commands, and lets the session continue on any internal err
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 from functools import lru_cache
 import json
 import os
@@ -307,11 +308,17 @@ def tree_sizes(root: Path, rev: str) -> dict[str, int]:
     return sizes
 
 
-def run_check(root: Path, policy: dict, base: str | None = None, since: float | None = None) -> dict:
+def run_check(root: Path, policy: dict, base: str | None = None, since: float | None = None,
+              start: str | None = None, upstream: str | None = None) -> dict:
     """`since` (Stop hook): only files written at or after this time count, so a stray .md that was already in
-    the working tree before the session does not hold every turn."""
-    rev = git(root, "merge-base", base, "HEAD").strip() if base else "HEAD"
+    the working tree before the session does not hold every turn. `start` (Stop hook): the commit HEAD was on
+    when the session began, so what the session committed or merged is still compared (HE-DOC-05).
+    `upstream` (Stop hook, the default branch of the remote): a file is measured against the larger of its two
+    old sizes and is not new when the default branch has it, so a session that only brought main in is not
+    blamed for what another lane put there (review of HE-DOC-05)."""
+    rev = start or (git(root, "merge-base", base, "HEAD").strip() if base else "HEAD")
     old_sizes = tree_sizes(root, rev)
+    up_sizes = tree_sizes(root, upstream) if upstream else {}
     changed = set(filter(None, git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0")))
     if old_sizes:
         changed |= set(filter(None, git(root, "diff", "--name-only", "--no-renames", "-z", rev).split("\0")))
@@ -328,6 +335,9 @@ def run_check(root: Path, policy: dict, base: str | None = None, since: float | 
         if not rel.lower().endswith(".md") and not roles_of(policy, rel):
             continue  # neither lugar nor orcamento looks at it: never read a video or a binary (review of v1.4.0)
         old = old_sizes.get(key(rel))
+        up = up_sizes.get(key(rel))
+        if up is not None:
+            old = up if old is None else max(old, up)
         if old is None:
             new_files.append(rel)
         if same(rel, policy.get("index")):
@@ -505,6 +515,28 @@ def session_start(event: dict) -> float | None:
         return None
 
 
+def session_base(root: Path, since: float | None) -> str | None:
+    """The commit HEAD pointed to when the session began, from the reflog (HEAD@{date}). Comparing with HEAD
+    alone missed what the session committed or merged in the same turn (videos-motions, 27/11 and 03/12).
+    A reflog that starts later gives its oldest entry; no reflog or no start time: None (compare with HEAD)."""
+    if since is None:
+        return None
+    when = datetime.fromtimestamp(since, timezone.utc).strftime("%Y-%m-%d %H:%M:%S +0000")
+    try:
+        sha = git(root, "rev-parse", "--verify", "--quiet", f"HEAD@{{{when}}}").strip()
+    except PolicyError:
+        return None
+    return sha or None
+
+
+def default_branch(root: Path) -> str | None:
+    """The remote's default branch as the clone sees it (refs/remotes/origin/HEAD); None without a remote."""
+    try:
+        return git(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD").strip() or None
+    except PolicyError:
+        return None
+
+
 def hook(event: dict) -> dict | None:
     """Returns the JSON to print (deny/block) or None to allow. Same shape for both tools."""
     name = event.get("hook_event_name")
@@ -530,7 +562,10 @@ def hook(event: dict) -> dict | None:
         policy = load_policy(root) if root else None
         if policy is None:
             return None
-        result = run_check(root, policy, since=session_start(event))
+        since = session_start(event)
+        start = session_base(root, since)
+        result = run_check(root, policy, since=since, start=start,
+                           upstream=default_branch(root) if start else None)
         if result["violations"]:
             return {"decision": "block", "reason": format_violations(result["violations"])
                     + "\nCorrija antes de dizer que terminou (ou explique por que não)."}
