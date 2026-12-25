@@ -1,10 +1,10 @@
 # Estado do Harness Engineering
 
-**Atualizado em 06/12/2026.** Único lugar com status; teto de 5 KB (`.harness/docs-policy.json`). Detalhe e prova
+**Atualizado em 25/12/2026.** Único lugar com status; teto de 5 KB (`.harness/docs-policy.json`). Detalhe e prova
 de cada linha até 21/11: [historico/ESTADO_ATE_2026-11-21.md](historico/ESTADO_ATE_2026-11-21.md). Ao concluir uma
 entrega, troque a linha dela; o que não couber vai para `docs/evidence/`.
 
-Este computador roda a **`v1.5.0`** (`~/.harness-engineering/v1.5.0`, atalho `current`, desde 22/11/2026), com o
+Este computador roda a **`v1.5.1`** (`~/.harness-engineering/v1.5.1`, atalho `current`, desde 22/11/2026), com o
 hook de documentos instalado no Claude Code e no Codex. Esta pasta é só de desenvolvimento.
 
 ## 1. O que existe
@@ -42,8 +42,9 @@ hook de documentos instalado no Claude Code e no Codex. Esta pasta é só de des
 5. Primeira tarefa real na plataforma com o Harness, com revisão externa (aceite do HE-R1-05).
 6. Revisão independente em todo PR com código (hoje 24 de 238 na plataforma).
 7. HE-OPS-02: o dono desliga o parallax-threejs na conta (6 servidores voltaram em minutos); "arquivar ao fechar
-   o PR" ficou desligado de propósito (a sessão segue depois do merge).
+   o PR" ficou desligado de propósito (a sessão continua).
 8. Métricas: uma linha em `metricas/registro.csv` por entrega.
+9. Code Mode (CLI ≥ 2.1.323; ligar só com autorização): ensaiar o hook de documentos (`PreToolUse` e `Stop`).
 
 ## 3. Problemas abertos
 
@@ -52,5 +53,5 @@ hook de documentos instalado no Claude Code e no Codex. Esta pasta é só de des
 | Hook não vê escrita por comando de shell | `Stop` e CI pegam depois |
 | `Stop` só olha arquivos gravados na sessão (criação do transcript); no Linux, sem essa data, olha tudo; `git mv` mantém a data antiga | o CI pega |
 | Codex no Windows: sandbox já negou o Python do perfil | provar no ensaio do Codex |
-| CLIs atrás do upstream (Claude 2.1.268, Codex 0.166.0) | atualizar só com autorização |
+| CLIs atrás do upstream (Claude 2.1.332, Codex 0.166.0) | atualizar só com autorização |
 | Sem corte financeiro independente | antes de qualquer lote pago |
