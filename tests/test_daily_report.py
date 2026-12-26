@@ -112,7 +112,7 @@ class ReportTests(Fixture):
         self.assertEqual(s["repo"], "proj")
         self.assertTrue(s["harness_attached"])
         self.assertEqual(s["skills_used"], ["tdd-workflow", "verification-loop"])
-        self.assertEqual(s["tests"], {"runs": 2, "failed": 1, "red_then_green": True, "last_passed": True})
+        self.assertEqual(s["tests"], {"runs": 2, "failed": 1, "inconclusive": 0, "red_then_green": True, "last_passed": True})
         self.assertEqual(s["tokens"], {"input_tokens": 115 * 5, "cached_input_tokens": 500, "output_tokens": 15,
                                        "reasoning_output_tokens": None})
         self.assertEqual(s["errors"], {"api_errors": 1, "tool_errors": 1, "aborted_turns": None})
@@ -123,7 +123,7 @@ class ReportTests(Fixture):
         self.assertEqual(s["repo"], "plain")
         self.assertFalse(s["harness_attached"])
         self.assertEqual(s["skills_used"], ["tdd-workflow"])
-        self.assertEqual(s["tests"], {"runs": 2, "failed": 1, "red_then_green": True, "last_passed": True})
+        self.assertEqual(s["tests"], {"runs": 2, "failed": 1, "inconclusive": 0, "red_then_green": True, "last_passed": True})
         self.assertEqual(s["tokens"]["input_tokens"], 500)  # 1500 no fim do dia - 1000 antes
         self.assertEqual(s["tokens"]["output_tokens"], 15)
         self.assertEqual(s["errors"]["aborted_turns"], 1)
@@ -172,8 +172,118 @@ class EmptyDayTests(unittest.TestCase):
             write(root / "c" / "p" / "s.jsonl", [c_use(1, "a", "Bash", command="ls")])
             rep = r.build_report(DAY, claude_root=root / "c", codex_root=root / "x")
         s = rep["sessions"][0]
-        self.assertEqual(s["tests"], {"runs": 0, "failed": 0, "red_then_green": False, "last_passed": None})
+        self.assertEqual(s["tests"], {"runs": 0, "failed": 0, "inconclusive": 0, "red_then_green": False, "last_passed": None})
         self.assertIsNone(s["repo"])  # cwd sem Git não vira repositório inventado
+
+
+class OutcomeTests(unittest.TestCase):
+    """HE-R1-08: the exit code of `pytest | tail` is the one of `tail`; it was counted as a green test."""
+    RAN_OK = "Ran 414 tests in 122.3s\n\nOK (skipped=2)"
+    RAN_BAD = "Ran 3 tests in 0.1s\n\nFAILED (failures=1)"
+
+    def check(self, cases):
+        for cmd, failed, text, want in cases:
+            with self.subTest(cmd=cmd, text=text):
+                self.assertIs(r.test_outcome(cmd, failed, text), want)
+
+    def test_exit_code_counts_when_it_belongs_to_the_test(self):
+        self.check([
+            ("python -m pytest -q", False, "", True),
+            ("python -m pytest -q", True, "", False),
+            ("cd x && JEV=0 python -W error -m unittest discover -s tests 2>&1", False, "", True),
+            ("cd x; npm test", False, "", True),
+            ("pytest -q && echo pronto", False, "", True),  # && only goes on when the test passed
+            ("set -o pipefail; pytest -q | tail -3", False, "", True),
+            ('& "C:/Program Files/py/python.exe" -m pytest', False, "", True),
+            ("pytest -k 'a|b; c'", False, "", True),  # separators inside quotes are not separators
+            ("python -m pytest \\\n  tests/x.py", False, "", True),
+            ("python -m unittest tests.x", False, self.RAN_BAD, True),  # a nested run printed by a passing suite
+        ])
+
+    def test_masked_exit_code_needs_the_summary_of_the_runner(self):
+        for cmd in ("python -m unittest discover -s tests 2>&1 | tail -5", "python -m unittest x; echo fim",
+                    "python -m unittest x || true", "python -m unittest x\necho fim", "python -m unittest x & wait",
+                    'bash -lc "python -m unittest x | tail -5"'):
+            self.check([(cmd, False, "", None), (cmd, False, self.RAN_OK, True), (cmd, False, self.RAN_BAD, False)])
+        self.check([
+            ("pytest -q | tail -1", False, "\x1b[31m=== 1 failed, 4 passed in 0.12s ===\x1b[0m", False),
+            ("pytest -q | tail -1", False, "5 passed, 1 skipped in 0.12s", True),
+            ("pytest -q | tail -1", False, "no tests ran in 0.01s", None),
+            ("npm test | tail", False, "Tests:       1 failed, 4 passed, 5 total", False),
+            ("npm test | tail", False, "Test Suites: 1 failed, 1 total\nTests:       4 passed, 4 total", False),
+            ("npx vitest run | tail", False, " Test Files  2 passed (2)\n      Tests  9 passed (9)", True),
+            ("pytest a | tail -1; pytest b >/dev/null", False, "5 passed in 0.12s", None),  # one of two is hidden
+            ("pytest -q && ruff check .", True, "5 passed in 0.12s", True),  # the failure is ruff's
+            ("pytest -q; ruff check .", True, "", None),
+        ])
+
+    def test_background_run_has_no_result_yet(self):
+        self.check([
+            ("python -m pytest", False, "Command running in background with ID: b1. Output is being written to: x", None),
+            ("python -m pytest", False, "Command did not complete within its 60s timeout and was moved to the "
+             "background (ID: b8). Output is being written to: x", None)])
+
+    def test_mentioning_a_runner_is_not_running_it(self):
+        for cmd in ("grep -rn unittest tests", "git commit -m 'corrige pytest; pytest ok'", "cat pytest.ini",
+                    "pip install pytest", "rg pytest | head", "python - <<'E'\nimport unittest\nE",
+                    "python -c 'import pytest'", "Get-Content tests/jest.config.js", "# pytest"):
+            with self.subTest(cmd=cmd):
+                self.assertFalse(r.runs_tests(cmd))
+        for cmd in ("cd a && pytest", "npm run test", "uv run pytest -q", 'bash -lc "pytest"', "timeout 60 pytest",
+                    "FOO=1 python -m pytest", "for t in a b; do python -m unittest $t; done",
+                    "python - <<'E'\nprint(1)\nE\npython -m pytest"):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(r.runs_tests(cmd))
+
+
+class HonestReportTests(unittest.TestCase):
+    def build(self, events, sub=None, codex=None):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        write(root / "c" / "p" / "cs1.jsonl", events)
+        for name, evs in (sub or {}).items():
+            write(root / "c" / "p" / "cs1" / "subagents" / name, evs)
+        if codex:
+            write(root / "x" / "rollout-1.jsonl", codex)
+        return r.build_report(DAY, claude_root=root / "c", codex_root=root / "x")
+
+    def test_claude_pipe_is_not_green(self):
+        rep = self.build([c_use(1, "a", "Bash", command="pytest -q | tail -1"), c_res(2, "a", "...")])
+        self.assertEqual(rep["sessions"][0]["tests"], {"runs": 1, "failed": 0, "inconclusive": 1,
+                                                       "red_then_green": False, "last_passed": None})
+        self.assertEqual(rep["summary"]["sessions_last_test_inconclusive"], 1)
+        self.assertIn("inconclusivo", r.render_markdown(rep))
+
+    def test_claude_result_in_blocks_is_read(self):
+        res = c_res(2, "a", [{"type": "text", "text": "1 failed, 2 passed in 0.10s"}])
+        rep = self.build([c_use(1, "a", "Bash", command="pytest -q | tail -1"), res])
+        self.assertIs(rep["sessions"][0]["tests"]["last_passed"], False)
+
+    def test_codex_pipe_is_not_green(self):
+        rep = self.build([], codex=[x(1, "turn_context", {"cwd": "x"}), x_cmd(2, "npm test | tail -3", 0)])
+        self.assertEqual(rep["sessions"][0]["tests"]["inconclusive"], 1)
+
+    def test_subagents_are_reported_apart_and_never_counted_twice(self):
+        shared = c_use(3, "s1", "Bash", command="python -m pytest")
+        agent = [shared, c_res(4, "s1", "1 failed", True)]
+        rep = self.build([c_use(1, "a", "Bash", command="ls")],
+                         sub={"agent-1.jsonl": agent, "agent-2.jsonl": agent + [c_use(5, "k", "Skill", skill="tdd")],
+                              "agent-3.jsonl": [dict(c_use(1, "z", "Bash", command="ls"), timestamp=OLD)]})
+        sm = rep["summary"]
+        self.assertEqual((sm["sessions"], sm["sessions_with_tests"]), (1, 0))  # the session series stays comparable
+        self.assertEqual(rep["sessions"][0]["subagents"], 2)  # the third is from another day
+        self.assertEqual(sm["subagents"]["runs"], 2)
+        self.assertEqual(sm["subagents"]["with_tests"], 1)  # agent-2 repeats the messages of agent-1
+        self.assertEqual(sm["subagents"]["last_test_failed"], 1)
+        self.assertEqual(sm["subagents"]["with_skill_use"], 1)
+        self.assertEqual(sm["subagents"]["tokens"]["output_tokens"], 3 * 2)
+        self.assertIn("Subagentes", r.render_markdown(rep))
+
+    def test_no_subagent_tokens_is_null(self):
+        rep = self.build([c_use(1, "a", "Bash", command="ls")])
+        self.assertEqual(rep["summary"]["subagents"]["runs"], 0)
+        self.assertIsNone(rep["summary"]["subagents"]["tokens"])
 
 
 if __name__ == "__main__":

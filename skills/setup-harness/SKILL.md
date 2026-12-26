@@ -146,7 +146,9 @@ central `harnessctl`.
   bytes), não resuma regra geral: avise e deixe acima de 85%, sempre abaixo do teto.
 - **Corte do estado:** faça `git mv` do estado inteiro para a pasta de arquivo (com a data no nome, por exemplo
   `ESTADO_ATE_2026-11-22.md`) e escreva um estado novo e curto com o que vale hoje. Não apague trechos dele.
-- **Planta e corte do estado no mesmo PR.** Se houver outro PR aberto que mexe no estado, o papel `state` fica
+- **Planta que já está na `main` muda num PR só dela.** O CI julga o PR pela planta da base; a nova vale depois do
+  merge.
+- **Planta e corte do estado no mesmo PR**, quando a planta é nova. Se houver outro PR aberto que mexe no estado, o papel `state` fica
   `null` até o corte.
 - **Arquivo gerado:** regere só se o resultado mudar apenas o que este trabalho causou; se mudar mais, não regere
   e registre. Conferência que já falhava na `main`: registre e siga.

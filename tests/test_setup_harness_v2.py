@@ -77,7 +77,7 @@ class SkillFileTests(unittest.TestCase):
                        "Regra em vigor nunca vai para a pasta de arquivo", "no máximo 85% do teto", "4.352", "6.963", "8.704", "até 10 KB",
                        "Arquivo vigente que um programa lê continua vigente", "não resuma regra geral", "Corte do estado",
                        "arquivar no lugar", "quais regras saem do `AGENTS.md` e para onde",
-                       "Planta e corte do estado no mesmo PR", "não regere", "já falhava", "Não guarde cópia",
+                       "Planta e corte do estado no mesmo PR", "Planta que já está na `main` muda num PR só dela", "não regere", "já falhava", "Não guarde cópia",
                        "teste negativo desfeito", "subagente que não fez o trabalho", "regra sumida é erro",
                        "nenhum arquivo que não é documentação mudou", "Paradas da limpeza",
                        "Os outros passos mantêm o seu \"sim\"", "dentro do teto, não corte", "NOT_RUN"):

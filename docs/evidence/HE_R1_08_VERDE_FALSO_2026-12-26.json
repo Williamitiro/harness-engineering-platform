@@ -1,0 +1,73 @@
+{
+ "id": "HE-R1-08",
+ "date": "2026-12-26",
+ "status": "PASS",
+ "evidence_level": "OPERATIONAL_LOG_ONLY_NOT_A_BENCHMARK",
+ "what": "daily_report.py da v1.5.1 e o corrigido sobre os mesmos registros locais do Claude Code (só leitura, só contagens)",
+ "sample": {
+  "files": 253,
+  "window": "arquivos alterados nos 5 dias até 2026-12-26",
+  "scope": "sessões e subagentes; comandos repetidos entre subagentes não foram descontados"
+ },
+ "test_runs": {
+  "total": 1180,
+  "v1_5_1_passed": 1166,
+  "v1_5_1_failed": 14,
+  "of_v1_5_1_passed": {
+   "passed": 570,
+   "failed_in_output": 302,
+   "inconclusive": 294
+  },
+  "of_v1_5_1_failed": {
+   "passed": 5,
+   "failed": 0,
+   "inconclusive": 9
+  }
+ },
+ "commands_that_only_mention_a_runner": 210,
+ "daily_reports": [
+  {
+   "date": "2026-12-22",
+   "sessions": [
+    11,
+    11
+   ],
+   "sessions_with_tests": [
+    6,
+    6
+   ],
+   "red_then_green": [
+    1,
+    2
+   ],
+   "subagents": [
+    null,
+    22
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "sessions": [
+    6,
+    6
+   ],
+   "sessions_with_tests": [
+    4,
+    4
+   ],
+   "red_then_green": [
+    2,
+    3
+   ],
+   "subagents": [
+    null,
+    5
+   ]
+  }
+ ],
+ "daily_reports_legend": "[v1.5.1, corrigido]; null = a versão não media",
+ "limits": [
+  "classificação por expressão regular; a amostra lida confere, sem rotulagem humana completa",
+  "Codex NOT_RUN: sem registros locais desde 25/12/2026"
+ ]
+}

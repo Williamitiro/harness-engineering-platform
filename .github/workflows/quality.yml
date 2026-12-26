@@ -2,8 +2,10 @@ name: Harness Foundation - stdlib checks
 
 on:
   pull_request:
+  # Só a main: numa branch com PR, o push gerava um segundo resultado com o mesmo nome no mesmo commit, comparado
+  # com o push anterior (podia sair verde com o PR vermelho). Um check obrigatório precisa de um resultado só.
   push:
-    branches: [main, "codex/**", "claude/**"]
+    branches: [main]
   workflow_dispatch:
     inputs:
       legacy_mcp:

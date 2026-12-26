@@ -9,12 +9,13 @@ Three checks, all on new files and growth only (legacy never blocks):
 Commands (also reachable as `harnessctl docs-<command>`):
   plan --repo R                 read-only report; without a policy, a skeleton to discuss
   verify --repo R               read-only, the whole repository against its policy (part of project-verify)
-  check --repo R [--base REF]   working tree vs HEAD, or vs merge-base(REF, HEAD) in CI
+  check --repo R [--base REF]   working tree vs HEAD, or vs merge-base(REF, HEAD) in CI, with the policy of the base
   hook                          Claude Code / Codex hook (PreToolUse and Stop) reading JSON on stdin
   hook-plan|hook-install|hook-verify|hook-remove --home H   machine hook entries (opt-in, SPEC §9)
 
 The hook is not a security barrier: it is inert without `.harness/docs-policy.json`, does not see
-writes made by shell commands, and lets the session continue on any internal error.
+writes made by shell commands, and lets the session continue on any internal error. An invalid policy is not
+an internal error: it refuses documents in that repository until the policy is repaired.
 """
 from __future__ import annotations
 
@@ -84,9 +85,17 @@ def load_policy(root: Path) -> dict | None:
     if not path.is_file():
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PolicyError(f"{POLICY}: JSON inválido") from exc
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise PolicyError(f"{POLICY}: não deu para ler ({type(exc).__name__})") from exc
+    return parse_policy(text)
+
+
+def parse_policy(text: str) -> dict:
+    try:
+        data = json.loads(text.removeprefix("\ufeff"))  # Windows PowerShell 5 writes UTF-8 with BOM
+    except json.JSONDecodeError as exc:
+        raise PolicyError(f"{POLICY}: JSON inválido (linha {exc.lineno}, coluna {exc.colno})") from exc
     if not isinstance(data, dict):
         raise PolicyError(f"{POLICY}: precisa ser um objeto JSON")
     places = data.get("places")
@@ -185,7 +194,8 @@ def check_change(policy: dict, rel: str, old: int | None, new: int) -> list[dict
     if old is None and is_md and not matches(rel, policy["ignore"]) and not roles_of(policy, rel) \
             and kind_of(policy, rel) is None:
         found.append(violation(rel, "lugar", ".md novo fora dos caminhos da política",
-                               f"grave no lugar do tipo certo ({where(policy)}) ou mude {POLICY}"))
+                               f"grave no lugar do tipo certo ({where(policy)}); lugar novo na planta ({POLICY}) só "
+                               "com o sim do operador, num PR próprio"))
     for role in roles_of(policy, rel):
         limit = policy["limits"][role]
         if new > limit and new > (old or 0):
@@ -346,6 +356,28 @@ def run_check(root: Path, policy: dict, base: str | None = None, since: float | 
     found += check_index(policy, root, new_files, index_changed, removed)
     return {"status": "DOCS_CHECK_FAIL" if found else "DOCS_CHECK_PASS", "base": rev,
             "changed": len(changed), "new_files": len(new_files), "violations": found}
+
+
+def base_policy(root: Path, rev: str) -> str | None:
+    """The text of the policy committed in `rev`; None when that commit has none."""
+    if not git(root, "ls-tree", "--name-only", rev, "--", POLICY).strip():
+        return None
+    return git(root, "show", f"{rev}:{POLICY}")
+
+
+def run_check_base(root: Path, base: str) -> dict:
+    """`check --base` (CI): the policy comes from the base, so a change cannot loosen the rule that judges it
+    (HE-R1-08). The policy of the change must still be valid, and rules alone when the base has none."""
+    own = load_policy(root)
+    text = base_policy(root, git(root, "merge-base", base, "HEAD").strip())
+    try:
+        before = parse_policy(text) if text is not None else None
+    except PolicyError:
+        before = None  # broken in the base: only the policy of this change can judge, or the repair never merges
+    policy = before or own
+    if policy is None:
+        return {"status": "NO_POLICY", "violations": []}
+    return {**run_check(root, policy, base), "policy_changed": before is not None and own != before}
 
 
 def run_plan(root: Path) -> dict:
@@ -537,6 +569,12 @@ def default_branch(root: Path) -> str | None:
         return None
 
 
+def broken_policy(rel: str, exc: PolicyError) -> dict:
+    """An invalid policy used to turn the hook off in silence (HE-R1-08)."""
+    return violation(rel, "planta", f"a planta de documentos está inválida e nada pode ser conferido: {exc}",
+                     f"conserte {POLICY} primeiro (essa gravação é permitida) e repita")
+
+
 def hook(event: dict) -> dict | None:
     """Returns the JSON to print (deny/block) or None to allow. Same shape for both tools."""
     name = event.get("hook_event_name")
@@ -546,7 +584,14 @@ def hook(event: dict) -> dict | None:
         for path, size in proposed_writes(event):
             path = path if path.is_absolute() else cwd / path
             root = repo_root(path.parent)
-            policy = load_policy(root) if root else None
+            try:
+                policy = load_policy(root) if root else None
+            except PolicyError as exc:
+                # Documents wait for the repair; the policy itself and the code of the repository do not.
+                rel = rel_in(root, path)
+                if rel is not None and rel.lower().endswith(".md"):
+                    found.append(broken_policy(rel, exc))
+                continue
             rel = rel_in(root, path) if policy else None
             if rel is None:
                 continue  # outside a repository with a policy: inert
@@ -559,10 +604,15 @@ def hook(event: dict) -> dict | None:
         if event.get("stop_hook_active"):
             return None  # never holds the session more than once
         root = repo_root(cwd)
-        policy = load_policy(root) if root else None
+        since = session_start(event)
+        try:
+            policy = load_policy(root) if root else None
+        except PolicyError as exc:
+            if since is not None and (root / POLICY).stat().st_mtime < since:
+                return None  # already broken before this session: PreToolUse and CI say so, no turn is held
+            return {"decision": "block", "reason": format_violations([broken_policy(POLICY, exc)])}
         if policy is None:
             return None
-        since = session_start(event)
         start = session_base(root, since)
         result = run_check(root, policy, since=since, start=start,
                            upstream=default_branch(root) if start else None)
@@ -814,9 +864,15 @@ def main(argv: list[str] | None = None) -> int:
             elif args.action == "verify":
                 result = run_verify(root)
             else:
-                policy = load_policy(root)
-                result = {"status": "NO_POLICY", "violations": []} if policy is None else run_check(root, policy, args.base)
+                policy = None if args.base else load_policy(root)
+                result = (run_check_base(root, args.base) if args.base else
+                          {"status": "NO_POLICY", "violations": []} if policy is None else run_check(root, policy))
         print(json.dumps(result, indent=2, ensure_ascii=False))
+        if result.get("policy_changed"):
+            print(f"Harness: esta mudança altera {POLICY}; a conferência usou a planta da base, e a nova só vale "
+                  "depois do merge. Revise a planta com atenção.", file=sys.stderr)
+        if args.action == "hook-verify" and result["status"] != "HOOK_FILES_OK_RUNTIME_NOT_VERIFIED":
+            return 1
         if args.action == "check" and result["violations"]:
             print(format_violations(result["violations"]), file=sys.stderr)
             return 1

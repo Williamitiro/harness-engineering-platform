@@ -84,6 +84,9 @@ do Git, contêm nomes de outros repositórios); o agregado sem esses nomes está
   entregas ficam `null`.
 - PR #2 tem registro `<synthetic>` com 0 tokens: tratado como `null`, não como 0.
 - "Teste" no `daily_report` = comando reconhecido (`unittest`, `pytest`…); outra forma de rodar não conta.
+- **M8 até a `v1.5.1` não prova verde:** `pytest | tail` contava como aprovado. Em 1.180 rodadas reais de dezembro,
+  302 das "aprovadas" tinham falha na saída (`docs/evidence/HE_R1_08_VERDE_FALSO_2026-12-26.json`). O 12/12 acima
+  precisa ser remedido com a `v1.5.2` antes de publicar.
 - M4 conta pela mensagem do commit, não por análise do diff.
 
 ## 5. CSV de registro
