@@ -598,7 +598,8 @@ HARNESS_DIR_FILES = {"manifest.json", "docs-policy.json"}  # what a .harness fol
 # still exact. A forged record cannot use this: the recorded hash must be one of these.
 PAST_TEMPLATE_SHA = {
     "AGENTS.md": {"de6dfe820e060555b5de1481105df357b5777b6b86daa01e7eb74c47cf92be98",   # c079e37 (HE-R1-03)
-                  "3292861ba8e843ca4b0f4a203711ae076ebf8627c1b76e0a1ee1889e7eb36034"},  # 721abab (HE-R1-06)
+                  "3292861ba8e843ca4b0f4a203711ae076ebf8627c1b76e0a1ee1889e7eb36034",   # 721abab (HE-R1-06)
+                  "4a9494899bcf43a6e8d3b7b5b5a0c666fb910bda6ad6c639f73130587d074e38"},  # v1.4.0 to v1.5.2 (HE-DOC-04)
 }
 
 

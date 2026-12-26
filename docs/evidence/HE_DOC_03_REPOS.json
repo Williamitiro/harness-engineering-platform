@@ -68,15 +68,15 @@
     },
     {
       "repo": "videos-motions",
-      "status": "REGRESSED",
+      "status": "PASS",
       "planta_no_main": true,
       "pr": "Williamitiro/video-motion#38",
       "merge_sha": "11625cdf8189d4d115797353b884768eb734c035",
       "project_verify": "OK",
-      "docs": "FAIL",
+      "docs": "PASS",
       "o_que": "AGENTS.md 18576 -> 9758 B (teto 10240); 21 auditorias superadas arquivadas no lugar",
-      "pendencia": "AGENTS.md 9758 -> 12102 B (teto 10240): merge de branch antiga em 27/11 (Regra nº 4 de volta) e script com commit no mesmo turno em 03/12; nenhum CI no repositório. Causa no Harness corrigida no HE-DOC-05",
-      "verified": "2026-12-06 (docs-verify da origin/main 04fe574, só leitura)"
+      "pendencia": "sem CI; AGENTS.md a 24 B do teto. Regressão corrigida: AGENTS.md 9758 -> 12102 B (teto 10240): merge de branch antiga em 27/11 (Regra nº 4 de volta) e script com commit no mesmo turno em 03/12; nenhum CI no repositório. Causa no Harness corrigida no HE-DOC-05",
+      "verified": "2026-12-26 (docs-verify da origin/main 0b6295f, só leitura: PASS, AGENTS.md 10216 B de 10240); em 06/12 (04fe574) era FAIL"
     },
     {
       "repo": "modelo-de-negocio-resiplac",
