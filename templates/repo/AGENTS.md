@@ -12,6 +12,10 @@ Este arquivo pertence ao projeto: edite à vontade.
 - Ao corrigir um bug que dá para reproduzir, escreva primeiro o teste que falha por causa dele.
 - Antes de dizer que terminou, rode os testes e o build **deste** projeto (seção abaixo) e mostre o comando e o
   resultado. Não suponha npm, Node ou bash se o projeto não usa.
+- **Mudança de risco** (login ou permissão, dinheiro, dado pessoal ou de cliente, migração ou exclusão de dados, CI ou
+  trava, deploy) termina com uma revisão independente: um agente que não fez o trabalho recebe só o pedido e o diff e
+  procura erros. Corrija o que for real e relate o que ele achou; sem subagente, relate `NOT_RUN`. Nas outras
+  mudanças, só se o projeto pedir.
 
 ## Limites
 - Nunca leia, imprima ou envie segredos, tokens ou credenciais.

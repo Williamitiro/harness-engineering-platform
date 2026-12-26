@@ -23,10 +23,11 @@ protegida desde 26/12: só por PR, 4 checks verdes, sem exceção (bloqueio de P
 | Plano de métricas | ✅ documento | `metricas/`; `evidence/METRICAS_BASELINE_2026-11-15.json` |
 | Relatório diário | ✅ | 20 testes; MANUAL §4 |
 | CI (Linux + Windows, actions por SHA) | ✅ | `.github/workflows/quality.yml` |
-| **Organização de documentos (HE-DOC-02)**: `docs-plan`, `docs-check` (lugar, orçamento, índice), hook `PreToolUse`+`Stop`, `docs-hook-*`, `action.yml` | ✅ na `v1.3.0`. **Claude Code: PASS** no ensaio real (lugar, orçamento e `Stop`). Codex: `NOT_RUN` | 38 testes offline; revisão do PR #17 (10 achados corrigidos); `evidence/HE_DOC_02_ENSAIO_CLAUDE_2026-11-21.json` |
+| **Organização de documentos (HE-DOC-02)**: `docs-check`, hook `PreToolUse`+`Stop`, `action.yml` | ✅ na `v1.3.0`. **Claude Code: PASS** no ensaio real. Codex: `NOT_RUN` | 38 testes; revisão do PR #17; `evidence/HE_DOC_02_ENSAIO_CLAUDE_2026-11-21.json` |
 | **Caminho único de documentos (HE-DOC-04)**: `setup-harness` com etapa de documentos e limpeza; `project-verify` com `docs` (`null` sem planta) | ✅ desde a `v1.4.1` (duas revisões independentes) | suíte offline PASS; `evidence/HE_DOC_04_VERIFICACAO_2026-11-22.json`, `evidence/HE_DOC_04_1_REVISAO_2026-11-22.json` |
 | **`Stop` vê commit e merge da sessão (HE-DOC-05)** | ✅ `v1.5.2` | 5 testes, mutação pega; caso real de 03/12 barrado: `evidence/HE_DOC_05_STOP_2026-12-06.json` |
-| **Travas que falhavam em silêncio (HE-R1-08)**: planta inválida recusa `.md`; CI julga pela planta da base; `docs-hook-verify` sai com 1; relatório sem verde falso e com subagentes | ✅ `v1.5.2` | testes que falhavam antes; revisão (9 achados corrigidos); `evidence/HE_R1_08_VERDE_FALSO_2026-12-26.json` |
+| **Travas que falhavam em silêncio (HE-R1-08)**: planta inválida recusa `.md`; CI julga pela planta da base; relatório sem verde falso | ✅ `v1.5.2` | testes que falhavam antes; revisão (9 achados corrigidos); `evidence/HE_R1_08_VERDE_FALSO_2026-12-26.json` |
+| **Travas de dano (HE-R1-09)**: lista de bloqueio do Claude Code; revisão independente no modelo, só em mudança de risco | ✅ lista ativa aqui; modelo na próxima tag | 137 casos no app; `evidence/HE_R1_09_BLOQUEIOS_2026-12-26.json` |
 | **Recursos do computador (HE-OPS-01/02)**: `resource-check`, `resource-clean plan/apply`, skill `limpeza-de-disco` | ✅ desde a `v1.5.1`; 22/11: 18,2 → 35,9 GB livres | 51 testes; mutações pegas; `evidence/HE_OPS_01_RESOURCE_CHECK_2026-11-22.json` |
 | JEV via HTTPS | ✅ código; smoke relatado | `scripts/jev_http.py` |
 | Isolamento G1 | ⚠️ só MXC do Codex observado | `evidence/HE_JEV_007A_*.json` |
@@ -35,7 +36,7 @@ protegida desde 26/12: só por PR, 4 checks verdes, sem exceção (bloqueio de P
 ## 2. Pendências, em ordem
 
 1. **Codex (dono):** entrar na conta e aprovar o hook em `/hooks`; depois, os 3 ensaios (ou `BLOCKED_*` factual).
-2. **HE-DOC-03 (06/12):** 10 `PASS`, 2 pulados, 2 esperam PRs; `videos-motions` regrediu (`AGENTS.md` 12,1 KB); `frontend-resiplac` com o PR #8 (`evidence/HE_DOC_03_REPOS.json`).
+2. **HE-DOC-03:** 11 `PASS`, 2 pulados, 2 esperam PRs; `videos-motions` `PASS` em 26/12, no teto; `frontend-resiplac` com o PR #8 (`evidence/HE_DOC_03_REPOS.json`).
 3. **Limitações:** `verify` byte a byte (Windows com autocrlf: `EDITED_BY_PROJECT`, lado seguro);
    planta com um índice só (7 índices de assunto do `modelo-de-negocio-resiplac` sem conferência).
 4. Rodar `scripts/daily_report.py` no fim do dia e anotar aqui o que falhar.
