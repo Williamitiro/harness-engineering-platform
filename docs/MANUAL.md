@@ -3,23 +3,16 @@
 Este manual diz **o que você faz, em que ordem**. Ele não explica como o Harness funciona por dentro; isso está na
 [SPEC](SPEC.md). Se um passo falhar, veja [Problemas comuns](#7-problemas-comuns).
 
-> **Situação em 07/11/2026**
+> **O que já funciona** (a versão instalada e as pendências estão no [ESTADO](ESTADO.md))
 >
 > | Passo | Claude Code | Codex |
 > |---|---|---|
-> | 1. Instalar no computador | ✅ feito neste computador, versão `v1.2.0` | ✅ idem |
-> | 2. Preparar um repositório | ✅ feito em 7 repositórios (no `main` deles); nos outros, `/setup-harness` | ✅ idem, com `$setup-harness` |
-> | 3. Trabalhar | ✅ normal | ✅ normal |
-> | 4. Ver se está funcionando (relatório do dia) | ✅ §4.1 | ✅ §4.1 |
-> | 5. Medir se ajuda (benchmark) | ⏳ ainda não existe | ⏳ ainda não existe |
-
----|---|---|
-> | 1. Instalar no computador | ✅ feito neste computador (03/11) | ✅ feito neste computador (03/11) |
-> | 2. Preparar um repositório | ✅ `/setup-harness` (primeiro teste em chat novo: pendente) ou comandos (§3.3) | ✅ `$setup-harness` (primeiro teste em chat novo: pendente) ou comandos (§3.3) |
-> | 3. Trabalhar | ✅ normal | ✅ normal |
-> | 4. Medir se ajuda (benchmark) | ⏳ ainda não existe | ⏳ ainda não existe |
->
-> Este manual descreve o fluxo **definitivo**. O que ainda falta para o Harness V1 é o benchmark (passo 4).
+> | 1. Instalar no computador (§2) | ✅ | ✅ |
+> | 2. Preparar um repositório (§3) | ✅ `/setup-harness` | ✅ `$setup-harness` |
+> | 3. Trabalhar (§4) | ✅ | ✅ |
+> | 4. Ver o relatório do dia (§4.1) | ✅ | ✅ |
+> | 5. Conferência de documentos ao gravar (§5) | ✅ | ⏳ falta o ensaio |
+> | 6. Medir se ajuda (benchmark, §6) | ❄️ congelado | ❄️ congelado |
 
 ---
 
@@ -46,12 +39,12 @@ faz essa entrega é a skill **`setup-harness`**, e você só precisa chamá-la.
 
 ## 2. Instalar no computador (uma vez só)
 
-O Harness é instalado a partir de uma **versão fixa** (ex.: `v1.1.0`), numa pasta só dele:
+O Harness é instalado a partir de uma **versão fixa** (uma tag, como `v1.5.2`), numa pasta só dele:
 
 | Pasta | Para quê |
 |---|---|
 | `C:\dev\harness-engineering` | onde o Harness é **desenvolvido**. Trocar de branch aqui **não afeta** o que está instalado |
-| `C:\Users\itiro\.harness-engineering\v1.2.0` | a versão **instalada**: cópia exata da versão marcada, sem Git, que ninguém edita |
+| `C:\Users\itiro\.harness-engineering\<versão>` | a versão **instalada**: cópia exata da versão marcada, sem Git, que ninguém edita |
 | `C:\Users\itiro\.harness-engineering\current` | atalho para a versão em uso; é o caminho dos comandos deste manual |
 
 É o mesmo padrão de `pipx`, `uv tool` e Homebrew: o que está instalado não muda até você instalar outra versão.
@@ -64,16 +57,16 @@ git clone https://github.com/Williamitiro/harness-engineering-platform.git C:\de
 ```
 
 **2.2. Ver o plano** (não grava nada). Use a versão mais recente: `git -C C:\dev\harness-engineering tag` lista as
-que existem. Os exemplos usam `v1.1.0`; se ela ainda não aparecer na lista, use a última que aparecer.
+que existem. Os exemplos usam `v1.5.2`; troque pela última que aparecer na lista.
 
 ```bash
-python C:\dev\harness-engineering\scripts\harness_release.py install --tag v1.1.0
+python C:\dev\harness-engineering\scripts\harness_release.py install --tag v1.5.2
 ```
 
 **2.3. Instalar:**
 
 ```bash
-python C:\dev\harness-engineering\scripts\harness_release.py install --tag v1.1.0 --apply
+python C:\dev\harness-engineering\scripts\harness_release.py install --tag v1.5.2 --apply
 ```
 
 Ele extrai a versão, instala a skill `setup-harness` para o Claude Code e o Codex, confere os arquivos e aponta o
@@ -94,7 +87,7 @@ Para ver que o Codex enxerga a skill, rode
 aparecer como `DISCOVERED`. No Claude Code, abra um chat novo, digite `/` e procure `setup-harness` na lista (não
 precisa executá-la). `/setup-harness verificar` confere o **repositório** aberto, não o computador.
 
-**Atualizar para uma versão nova** (ex.: `v1.2.0`): `git -C C:\dev\harness-engineering fetch --tags` e repita
+**Atualizar para uma versão nova**: `git -C C:\dev\harness-engineering fetch --tags` e repita
 2.2 e 2.3 com a tag nova. A versão anterior continua na pasta dela, para voltar se precisar.
 
 ---
@@ -200,8 +193,13 @@ python C:\Users\itiro\.harness-engineering\current\scripts\daily_report.py
 
 O primeiro confere se a skill do computador continua intacta. O segundo lê as sessões do dia do Claude Code e
 do Codex no seu computador e mostra, por sessão: o repositório, se ele tem o Harness, quais skills o agente usou, se
-rodou testes (se algum falhou e depois passou, e se o último passou) e os tokens. Para outro dia, use
-`--date 2026-11-07`; para JSON, use `--json`. Nada sai do computador, e nenhum texto das conversas entra no relatório.
+rodou testes (se algum falhou e depois passou, e se o último passou) e os tokens. Os subagentes do Claude saem numa
+linha à parte. Para outro dia, use `--date 2026-11-07`; para JSON, use `--json`. Nada sai do computador, e nenhum
+texto das conversas entra no relatório.
+
+**"Inconclusivo" não é aprovação.** Em `pytest | tail`, o código de saída é o do `tail`, não o do teste. O relatório
+só diz "passou" quando o resumo do teste (`5 passed in 1.2s`) aparece na saída, e "falhou" quando o resumo ou o código
+de saída do próprio teste mostra a falha.
 
 **O que ele não diz:** se o trabalho ficou melhor (seção 6). Use o relatório para achar problemas de
 funcionamento, como uma skill que nunca é usada ou uma sessão que termina com teste falhando.
@@ -213,9 +211,6 @@ Quando o disco estiver acabando, o PC estiver lento ou no fim do dia:
 ```powershell
 python C:\Users\itiro\.harness-engineering\current\scripts\harnessctl.py resource-check
 ```
-
-Até sair a próxima versão marcada, esse comando só existe na pasta de desenvolvimento do Harness: rode
-`python scripts\harnessctl.py resource-check` de dentro dela.
 
 Ele **só lê** e responde em uns segundos. Para cada regra (espaço livre, memória comprometida, pagefile, Chromes
 escondidos dos servidores MCP, processos órfãos, sessões abertas, worktrees, histórico, plugin pesado ligado), mostra
@@ -252,7 +247,8 @@ que já não é o mesmo) sai `SKIPPED`, e não é forçado. Sem o "sim", nada é
 | **Conferir** se está tudo certo | `/setup-harness verificar` | compara os arquivos com o recibo e confere os documentos contra a planta; diz OK ou o que corrigir. Sem planta, os documentos ficam "sem planta" (não é erro) e ele oferece fazer uma |
 | **Atualizar** depois de uma versão nova do Harness | §2, "Atualizar para uma versão nova"; depois, em cada repositório: `/setup-harness verificar` | o computador recebe a versão nova; o repositório só muda se a versão nova pedir, e sempre com o seu "sim" |
 | **Remover** do projeto | `/setup-harness remover` | mostra o que vai apagar (só o que ele criou) e pede confirmação |
-| **Ligar a conferência de documentos** (hook, opcional; altera a configuração global) | `python C:\Users\itiro\.harness-engineering\current\scripts\harnessctl.py docs-hook-plan` (prévia), depois o mesmo com `docs-hook-install --apply`; no Codex, aprove o hook em `/hooks`. Rode com o Python do sistema, fora de `.venv` (o hook guarda o caminho dele; `--python` escolhe outro) | o Claude Code e o Codex recusam `.md` no lugar errado e estado acima do teto, só em repositórios com `.harness/docs-policy.json`; `docs-hook-remove --apply` tira só a entrada do Harness |
+| **Ligar a conferência de documentos** (hook, opcional; altera a configuração global) | `python C:\Users\itiro\.harness-engineering\current\scripts\harnessctl.py docs-hook-plan` (prévia), depois o mesmo com `docs-hook-install --apply`; no Codex, aprove o hook em `/hooks`. Rode com o Python do sistema, fora de `.venv` (o hook guarda o caminho dele; `--python` escolhe outro) | o Claude Code e o Codex recusam `.md` no lugar errado e estado acima do teto, só em repositórios com `.harness/docs-policy.json`; `docs-hook-verify` diz se está nas duas ferramentas (código de saída 1 se faltar em alguma; rode com o mesmo Python da instalação) e `docs-hook-remove --apply` tira só a entrada do Harness |
+| **Mudar a planta de documentos** (lugar novo, teto maior) | peça ao agente, num **PR só da planta** | o CI julga cada PR pela planta que já está na `main`; a nova vale depois do merge. Assim, um PR não afrouxa a regra que o julga |
 | **Remover do computador** | `python C:\Users\itiro\.harness-engineering\current\scripts\harnessctl.py machine-remove` (prévia) e depois o mesmo comando com `--apply` | apaga só o que o Harness instalou; se você editou algum arquivo, ele para e não apaga nada |
 
 ---
@@ -280,6 +276,7 @@ O que você acompanha no dia a dia: o CI verde, a revisão independente de cada 
 | "managed file missing or modified: …/tdd-workflow/SKILL.md" (ou `verification-loop`) ao atualizar | a skill foi apagada ou editada à mão antes da atualização | se editou e quer guardar, copie a sua versão para outro lugar. Depois copie `C:\Users\itiro\.harness-engineering\v1.0.0\vendor\ecc\skills\<nome>\SKILL.md` para `C:\Users\itiro\.agents\skills\<nome>\SKILL.md` e repita o passo 2.3: a atualização a remove |
 | O agente não segue uma regra | a regra não está no `AGENTS.md` do projeto, ou está vaga | escreva-a numa frase no `AGENTS.md`; se o erro se repetir, vire um teste ou check de CI (§4) |
 | "Harness (organização de documentos): … regra lugar" ao gravar um `.md` | o repositório tem `.harness/docs-policy.json` e o arquivo ia para fora dos caminhos dele | normal: o agente grava no caminho que a mensagem indica. Para conferir à mão: `python C:\Users\itiro\.harness-engineering\current\scripts\harnessctl.py docs-check --repo .` |
+| "regra planta: a planta de documentos está inválida" | o `.harness/docs-policy.json` daquele projeto tem um erro (a mensagem diz qual; se for de sintaxe, também a linha) | o agente conserta esse arquivo, que é liberado; até lá, nenhum `.md` é gravado naquele repositório. Código e outros repositórios seguem normais |
 | Quero ver o estado técnico | — | [ESTADO.md](ESTADO.md) |
 
 ---

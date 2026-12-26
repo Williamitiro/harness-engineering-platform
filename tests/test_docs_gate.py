@@ -217,6 +217,114 @@ class ChecksTests(GateCase):
         self.assertEqual(run("check", "--repo", str(self.repo))[0], 1)
         self.assertEqual(run("plan", "--repo", str(self.repo))[1]["status"], "POLICY_FOUND")
 
+    # ---- HE-R1-08 (v1.5.2): with --base (CI) the rule comes from the base, not from the change it judges
+    def cli(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            code = d.main(["check", "--repo", str(self.repo), *args])
+        return code, json.loads(out.getvalue()) if out.getvalue() else None, err.getvalue()
+
+    def on_branch(self):
+        self.with_policy()
+        git(self.repo, "branch", "base")
+
+    def test_ci_ignores_a_policy_loosened_in_the_same_change(self):
+        self.on_branch()
+        loose = {**POLICY, "limits": {"entry": 9999, "state": 9999, "index": 9999},
+                 "places": {**POLICY["places"], "tudo": ["**"]}}
+        self.write(".harness/docs-policy.json", json.dumps(loose))
+        self.write("SOLTO.md")
+        self.write("docs/ESTADO.md", "e" * 150)
+        self.commit()
+        code, result, err = self.cli("--base", "base")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.rules(result), [("SOLTO.md", "lugar"), ("docs/ESTADO.md", "orcamento")])
+        self.assertTrue(result["policy_changed"])
+        self.assertIn("só vale depois do merge", err)
+
+    def test_ci_ignores_the_removal_of_the_policy(self):
+        self.on_branch()
+        (self.repo / ".harness/docs-policy.json").unlink()
+        self.write("SOLTO.md")
+        self.commit()
+        code, result, _ = self.cli("--base", "base")
+        self.assertEqual((code, self.rules(result)), (1, [("SOLTO.md", "lugar")]))
+
+    def test_ci_accepts_a_change_of_policy_alone(self):
+        self.on_branch()
+        self.write(".harness/docs-policy.json",
+                   json.dumps({**POLICY, "places": {**POLICY["places"], "novo": ["novo/**"]}}))
+        self.commit()
+        code, result, _ = self.cli("--base", "base")
+        self.assertEqual((code, result["status"], result["policy_changed"]), (0, "DOCS_CHECK_PASS", True))
+
+    def test_ci_refuses_a_change_that_breaks_the_policy(self):
+        self.on_branch()
+        self.write(".harness/docs-policy.json", "{ nao e json")
+        self.commit()
+        self.assertEqual(self.cli("--base", "base")[0], 2)
+
+    def test_ci_lets_the_repair_of_a_policy_broken_in_the_base_through(self):
+        self.with_policy()
+        self.write(".harness/docs-policy.json", "{ nao e json")
+        self.commit()
+        git(self.repo, "branch", "base")
+        self.write(".harness/docs-policy.json", json.dumps(POLICY))
+        self.commit()
+        self.assertEqual(self.cli("--base", "base")[0], 0)
+        self.write("SOLTO.md")  # and the repaired policy is the one that judges
+        self.assertEqual(self.rules(self.cli("--base", "base")[1]), [("SOLTO.md", "lugar")])
+
+    def test_ci_judges_a_pr_by_the_main_it_was_merged_with(self):
+        # GitHub checks out the merge of the PR with main; the base SHA of the event may be older than that main,
+        # and then what others already merged was judged by the old policy (independent review of HE-R1-08).
+        self.with_policy()
+        git(self.repo, "branch", "evento")
+        git(self.repo, "checkout", "-q", "-b", "pr")
+        self.write("app.py")
+        self.commit()
+        head = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "checkout", "-q", "-b", "main-nova", "evento")
+        self.write(".harness/docs-policy.json",
+                   json.dumps({**POLICY, "places": {**POLICY["places"], "novo": ["novo/**"]}}))
+        self.commit()
+        self.write("novo/a.md")
+        self.commit()
+        git(self.repo, "merge", "-q", "--no-ff", "--no-edit", "pr")
+        code, result, _ = self.cli("--base", "evento", "--pr-head", head)
+        self.assertEqual((code, result["policy_changed"]), (0, False), result)
+        self.assertEqual(self.cli("--base", "evento", "--pr-head", "0" * 40)[0], 1)  # not that merge: --base rules
+        self.write("SOLTO.md")
+        self.assertEqual(self.cli("--base", "evento", "--pr-head", head)[0], 1)
+
+    def test_ci_sees_a_new_order_of_places_as_a_change_of_policy(self):
+        self.on_branch()  # the order breaks ties between kinds
+        self.write(".harness/docs-policy.json",
+                   json.dumps({**POLICY, "places": dict(reversed(POLICY["places"].items()))}))
+        self.commit()
+        self.assertTrue(self.cli("--base", "base")[1]["policy_changed"])
+
+    def test_ci_uses_the_policy_of_the_change_when_the_base_has_none(self):
+        self.write("x.txt")
+        self.commit()
+        git(self.repo, "branch", "base")
+        self.with_policy()
+        self.write("SOLTO.md")
+        self.commit()
+        code, result, _ = self.cli("--base", "base")
+        self.assertEqual((code, self.rules(result)), (1, [("SOLTO.md", "lugar")]))
+        self.assertFalse(result["policy_changed"])
+
+    def test_ci_without_a_change_of_policy_says_so(self):
+        self.on_branch()
+        self.write("docs/ESTADO.md", "ok\n")
+        self.commit()
+        code, result, err = self.cli("--base", "base")
+        self.assertEqual((code, result["policy_changed"], err), (0, False, ""))
+
+    def test_ci_with_an_unknown_base_is_blocked_not_passed(self):
+        self.on_branch()
+        self.assertEqual(self.cli("--base", "nao-existe")[0], 2)
+
 
 class VerifyTests(GateCase):
     """HE-DOC-04: the whole repository against its policy (inside project-verify)."""
@@ -614,6 +722,79 @@ class HookTests(GateCase):
         self.assertEqual(json.loads(out.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
+    # ---- HE-R1-08 (v1.5.2): an invalid policy no longer turns the hook off in silence
+    def broken_policy(self):
+        self.with_policy()
+        self.write(".harness/docs-policy.json", '{"schema_version": 1,\n "places": {"a": ["x"],}}')
+
+    def test_invalid_policy_denies_documents_with_a_clear_message(self):
+        self.broken_policy()
+        for tool, data in (("Write", {"file_path": str(self.repo / "docs/novo.md"), "content": "x"}),
+                           ("Edit", {"file_path": str(self.repo / "AGENTS.md"), "old_string": "r", "new_string": "R"}),
+                           ("apply_patch", {"command": "*** Begin Patch\n*** Add File: docs/n.md\n+x\n*** End Patch"})):
+            answer = self.pre(tool, data)
+            self.assertEqual(answer["hookSpecificOutput"]["permissionDecision"], "deny", tool)
+            reason = answer["hookSpecificOutput"]["permissionDecisionReason"]
+            self.assertIn(".harness/docs-policy.json", reason)
+            self.assertIn("linha 2", reason)  # where the JSON broke
+            self.assertEqual(reason.count("regra planta"), 1)
+
+    def test_invalid_policy_lets_the_repair_and_the_code_through(self):
+        self.broken_policy()
+        fix = {"file_path": str(self.repo / ".harness/docs-policy.json"), "content": json.dumps(POLICY)}
+        self.assertIsNone(self.pre("Write", fix))
+        self.assertIsNone(self.pre("Write", {"file_path": str(self.repo / "src/app.py"), "content": "x"}))
+
+    def test_invalid_policy_blocks_only_its_own_repository(self):
+        self.broken_policy()
+        other = self.repo.parent / "outro"
+        other.mkdir()
+        git(other, "init", "--quiet")
+        self.assertIsNone(self.pre("Write", {"file_path": str(other / "SOLTO.md"), "content": "x"}))
+
+    def test_stop_reports_an_invalid_policy_once(self):
+        self.broken_policy()
+        event = {"hook_event_name": "Stop", "cwd": str(self.repo), "stop_hook_active": False}
+        answer = d.hook(event)
+        self.assertEqual(answer["decision"], "block")
+        self.assertIn(".harness/docs-policy.json", answer["reason"])
+        self.assertIsNone(d.hook({**event, "stop_hook_active": True}))
+
+    def test_stop_does_not_hold_a_session_that_did_not_touch_the_broken_policy(self):
+        self.broken_policy()
+        later = (self.repo / ".harness/docs-policy.json").stat().st_mtime + 60
+        with unittest.mock.patch.object(d, "session_start", return_value=later):
+            self.assertIsNone(d.hook({"hook_event_name": "Stop", "cwd": str(self.repo)}))
+
+    def test_stop_without_a_start_time_only_looks_at_an_uncommitted_break(self):
+        self.broken_policy()
+        event = {"hook_event_name": "Stop", "cwd": str(self.repo)}
+        self.assertEqual(d.hook(event)["decision"], "block")
+        self.commit()  # Linux has no start time: a policy that was already broken must not hold every turn
+        self.assertIsNone(d.hook(event))
+
+    def test_absurd_json_is_an_invalid_policy_not_a_crash(self):
+        for text in ("[" * 200_000, '{"schema_version": ' + "1" * 5000 + "}"):
+            with self.assertRaises(d.PolicyError):
+                d.parse_policy(text)
+
+    def test_hook_process_denies_with_an_invalid_policy(self):
+        self.broken_policy()
+        event = {"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": str(self.repo),
+                 "tool_input": {"file_path": str(self.repo / "X.md"), "content": "x"}}
+        out = subprocess.run([sys.executable, str(ROOT / "scripts/docs_gate.py"), "hook", "--tool", "claude"],
+                             input=json.dumps(event).encode(), capture_output=True, timeout=60)
+        self.assertEqual(out.returncode, 0)
+        self.assertEqual(json.loads(out.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_policy_with_a_byte_order_mark_is_valid(self):
+        # Windows PowerShell 5 writes UTF-8 with BOM; that is not a syntax error.
+        self.with_policy()
+        path = self.repo / ".harness/docs-policy.json"
+        path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+        self.assertEqual(d.load_policy(self.repo)["entry"], "AGENTS.md")
+
+
 class HookInstallTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -750,6 +931,24 @@ class HookInstallTests(unittest.TestCase):
             self.admin("hook-install", apply=True)
         self.assertEqual(self.claude.read_bytes(), before)
 
+    def test_verify_exit_code_fails_when_a_hook_is_missing(self):
+        # HE-R1-08: HOOK_NOT_INSTALLED came out with exit code 0, so a script took it for success.
+        def code():
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                got = d.main(["hook-verify", "--home", str(self.home), "--engine", str(self.engine)])
+            return got, json.loads(out.getvalue())["status"]
+        self.assertEqual(code(), (1, "HOOK_NOT_INSTALLED"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            d.main(["hook-install", "--home", str(self.home), "--engine", str(self.engine), "--apply"])
+        self.assertEqual(code(), (0, "HOOK_FILES_OK_RUNTIME_NOT_VERIFIED"))
+        (self.home / ".codex").mkdir(exist_ok=True)
+        (self.home / ".codex/hooks.json").write_text("{}", encoding="utf-8")  # one tool lost its hook
+        self.assertEqual(code(), (1, "HOOK_NOT_INSTALLED"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            d.main(["hook-install", "--home", str(self.home), "--engine", str(self.engine), "--apply"])
+        self.engine.unlink()
+        self.assertEqual(code(), (1, "HOOK_BROKEN_MISSING_TARGET"))
+
     def test_harnessctl_dispatches_docs_commands(self):
         out = subprocess.run([sys.executable, str(ROOT / "scripts/harnessctl.py"), "docs-hook-plan",
                               "--home", str(self.home)], capture_output=True, text=True, timeout=60)
@@ -771,7 +970,18 @@ class ThisRepositoryTests(unittest.TestCase):
     def test_action_calls_the_engine(self):
         text = (ROOT / "action.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/docs_gate.py", text)
+        self.assertIn("github.event.pull_request.head.sha", text)
+        self.assertIn("--pr-head", text)
         self.assertIn("check", text)
+
+    def test_ci_runs_once_per_commit_so_a_required_check_has_one_result(self):
+        # A push run and a PR run gave two results with the same name on the same commit; a push run compares
+        # with the previous push, so it could be green where the PR is red.
+        text = (ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")
+        self.assertIn("branches: [main]", text)
+        self.assertIn("pull_request:", text)
+        self.assertNotIn("workflow_dispatch", text)  # without a base, docs-check would always be green
+        self.assertNotIn("\n    if:", text)  # a skipped job counts as success in a required check
 
 
 if __name__ == "__main__":

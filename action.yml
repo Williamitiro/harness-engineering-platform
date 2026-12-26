@@ -14,6 +14,8 @@ runs:
       shell: bash
       env:
         BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+        # O checkout do PR é o merge dele com a main: a base é essa main, que pode ser mais nova que o SHA do evento.
+        PR_HEAD: ${{ !inputs.base && github.event.pull_request.head.sha || '' }}
       run: |
         args=(check --repo .)
         if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ]; then
@@ -23,5 +25,6 @@ runs:
           fi
           git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --no-tags --quiet origin "$BASE"
           args+=(--base "$BASE")
+          if [ -n "$PR_HEAD" ]; then args+=(--pr-head "$PR_HEAD"); fi
         fi
         python3 "$GITHUB_ACTION_PATH/scripts/docs_gate.py" "${args[@]}"
