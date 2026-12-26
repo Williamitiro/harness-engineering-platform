@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -36,10 +37,10 @@ def x(i, typ, payload):
     return {"timestamp": TS.format(i), "type": typ, "payload": payload}
 
 
-def x_cmd(i, cmd, code):
+def x_cmd(i, cmd, code, out="..."):
     return x(i, "event_msg", {"type": "item_completed", "item": {
         "type": "CommandExecution", "command": ["pwsh.exe", "-Command", cmd], "parsed_cmd": [{"type": "unknown", "cmd": cmd}],
-        "status": "completed", "exit_code": code, "aggregated_output": "..."}})
+        "status": "completed", "exit_code": code, "aggregated_output": out}})
 
 
 def x_tokens(i, total_in, total_out, ts=None):
@@ -70,9 +71,9 @@ class Fixture(unittest.TestCase):
         claude_events = [
             {"type": "custom-title", "sessionId": "cs1", "customTitle": "x"},
             c_use(1, "a", "Skill", skill="tdd-workflow"), c_res(2, "a", "Launching skill: tdd-workflow"),
-            c_use(3, "b", "Bash", command="python -m pytest -q"), c_res(4, "b", "1 failed", True),
+            c_use(3, "b", "Bash", command="python -m pytest -q"), c_res(4, "b", "Exit code 1\n1 failed in 0.10s", True),
             c_use(5, "c", "Edit", file_path="x.py"), c_res(6, "c", "ok"),
-            c_use(7, "d", "Bash", command="python -m pytest -q"), c_res(8, "d", "1 passed"),
+            c_use(7, "d", "Bash", command="python -m pytest -q"), c_res(8, "d", "1 passed in 0.10s"),
             c_use(9, "e", "Read", file_path="C:/Users/u/.claude/skills/verification-loop/SKILL.md"), c_res(10, "e", "..."),
         ]
         # a mesma mensagem da API repetida em duas linhas não conta tokens duas vezes
@@ -93,7 +94,7 @@ class Fixture(unittest.TestCase):
             x(1, "turn_context", {"cwd": str(self.plain), "model": "gpt-5.5-codex", "effort": "high"}),
             x_cmd(2, "Get-Content C:/Users/u/.agents/skills/tdd-workflow/SKILL.md", 0),
             x_cmd(3, "npm test", 1),
-            x_cmd(4, "npm test", "0"),
+            x_cmd(4, "npm test", "0", "Tests:       4 passed, 4 total"),
             x(5, "event_msg", {"type": "turn_aborted", "reason": "interrupted"}),
             x_tokens(6, 1500, 25),
         ])
@@ -187,18 +188,40 @@ class OutcomeTests(unittest.TestCase):
                 self.assertIs(r.test_outcome(cmd, failed, text), want)
 
     def test_exit_code_counts_when_it_belongs_to_the_test(self):
+        for cmd in ("python -m unittest x", "cd x && JEV=0 python -W error -m unittest discover -s tests 2>&1",
+                    "cd x; python -m unittest", "set -o pipefail; python -m unittest x | tail -3",
+                    '& "C:/Program Files/py/python.exe" -m unittest x', "python -m unittest -k 'a|b; c'",
+                    "python -m unittest \\\n  tests.x"):
+            self.check([(cmd, False, self.RAN_OK, True), (cmd, True, "", False),
+                        (cmd, False, "", None)])  # exit 0 with no summary: maybe no test ran at all
         self.check([
-            ("python -m pytest -q", False, "", True),
-            ("python -m pytest -q", True, "", False),
-            ("cd x && JEV=0 python -W error -m unittest discover -s tests 2>&1", False, "", True),
-            ("cd x; npm test", False, "", True),
-            ("pytest -q && echo pronto", False, "", True),  # && only goes on when the test passed
-            ("set -o pipefail; pytest -q | tail -3", False, "", True),
-            ('& "C:/Program Files/py/python.exe" -m pytest', False, "", True),
-            ("pytest -k 'a|b; c'", False, "", True),  # separators inside quotes are not separators
-            ("python -m pytest \\\n  tests/x.py", False, "", True),
-            ("python -m unittest tests.x", False, self.RAN_BAD, True),  # a nested run printed by a passing suite
+            ("pytest -q && echo pronto", False, "5 passed in 0.12s", True),
+            ("python -m unittest tests.x", False, self.RAN_BAD + "\n" + self.RAN_OK, True),  # a nested run, printed
+            ("npm test", False, "\u2139 tests 9\n\u2139 pass 9\n\u2139 fail 0", True),  # node --test
+            ("npm test | tail", False, "# pass 8\n# fail 1", False),
         ])
+
+    def test_no_proof_no_result(self):
+        self.check([
+            ("python -m unittest x", False, "Ran 0 tests in 0.0s\n\nOK", None),
+            ("npm test", False, "No tests found", None),
+            ("! pytest -q", False, "", None),
+            ("set +o pipefail; pytest -q | tail -1", True, "", None),
+            ("pytest -q", True, "Exit code 127\npytest: command not found", None),
+            ("pytest -q", None, "The user doesn't want to proceed with this tool use.", None),
+            ("pytest -q", None, "1 failed in 0.1s", False),
+            ("for t in a b; do pytest -q $t | tail -1; done", False, "3 passed in 0.1s\nERROR: file not found: b", None),
+            ("for t in a b; do pytest -q $t | tail -1; done", False, "3 passed in 0.1s\n1 failed in 0.1s", False),
+            ("foreach ($t in $a) { pytest $t | Select-Object -Last 1 }", False, "3 passed in 0.1s", None),
+            # a loop that is not around the test does not hide anything
+            ("for f in a b; do cat $f; done; pytest -q | tail -1", False, "3 passed in 0.1s", True),
+            ("python - <<'E'\nfor x in y:\n  pass\nE\npytest -q | tail -1", False, "3 passed in 0.1s", True),
+        ])
+
+    def test_summary_search_is_not_quadratic_on_blank_lines(self):
+        start = time.perf_counter()
+        self.assertIsNone(r.test_outcome("pytest | tail", False, "\n" * 100_000))
+        self.assertLess(time.perf_counter() - start, 5)
 
     def test_masked_exit_code_needs_the_summary_of_the_runner(self):
         for cmd in ("python -m unittest discover -s tests 2>&1 | tail -5", "python -m unittest x; echo fim",
@@ -221,12 +244,18 @@ class OutcomeTests(unittest.TestCase):
         self.check([
             ("python -m pytest", False, "Command running in background with ID: b1. Output is being written to: x", None),
             ("python -m pytest", False, "Command did not complete within its 60s timeout and was moved to the "
-             "background (ID: b8). Output is being written to: x", None)])
+             "background (ID: b8). Output is being written to: x", None),
+            # what had already been printed comes first
+            ("pytest a && pytest b", False, "." * 450 + "\n5 passed in 1.0s\n5 passed in 1.0s\nCommand did not complete "
+             "within its 60s timeout and was moved to the background (ID: b8). Output", None)])
 
     def test_mentioning_a_runner_is_not_running_it(self):
         for cmd in ("grep -rn unittest tests", "git commit -m 'corrige pytest; pytest ok'", "cat pytest.ini",
                     "pip install pytest", "rg pytest | head", "python - <<'E'\nimport unittest\nE",
-                    "python -c 'import pytest'", "Get-Content tests/jest.config.js", "# pytest"):
+                    "python -c 'import pytest'", "Get-Content tests/jest.config.js", "# pytest",
+                    "python -m pip install pytest", "npm install -D vitest", "uv add --dev pytest", "poetry add pytest",
+                    "pytest --version", "pytest --collect-only -q", "npx vitest --help", "rm pytest.ini",
+                    "cd /tmp/pytest && ls", "sleep 5 # espera o pytest"):
             with self.subTest(cmd=cmd):
                 self.assertFalse(r.runs_tests(cmd))
         for cmd in ("cd a && pytest", "npm run test", "uv run pytest -q", 'bash -lc "pytest"', "timeout 60 pytest",
@@ -266,7 +295,7 @@ class HonestReportTests(unittest.TestCase):
 
     def test_subagents_are_reported_apart_and_never_counted_twice(self):
         shared = c_use(3, "s1", "Bash", command="python -m pytest")
-        agent = [shared, c_res(4, "s1", "1 failed", True)]
+        agent = [shared, c_res(4, "s1", "Exit code 1\n1 failed in 0.10s", True)]
         rep = self.build([c_use(1, "a", "Bash", command="ls")],
                          sub={"agent-1.jsonl": agent, "agent-2.jsonl": agent + [c_use(5, "k", "Skill", skill="tdd")],
                               "agent-3.jsonl": [dict(c_use(1, "z", "Bash", command="ls"), timestamp=OLD)]})
@@ -279,6 +308,11 @@ class HonestReportTests(unittest.TestCase):
         self.assertEqual(sm["subagents"]["with_skill_use"], 1)
         self.assertEqual(sm["subagents"]["tokens"]["output_tokens"], 3 * 2)
         self.assertIn("Subagentes", r.render_markdown(rep))
+
+    def test_repeated_tool_error_counts_once(self):
+        agent = [c_use(3, "s1", "Bash", command="ls"), c_res(4, "s1", "Exit code 1", True)]
+        rep = self.build([], sub={"agent-1.jsonl": agent, "agent-2.jsonl": agent})
+        self.assertEqual([s["errors"]["tool_errors"] for s in rep["subagents"]], [1, 0])
 
     def test_no_subagent_tokens_is_null(self):
         rep = self.build([c_use(1, "a", "Bash", command="ls")])

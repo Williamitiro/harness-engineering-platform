@@ -5,8 +5,9 @@ Responde, por sessão do dia: em que repositório, se ele tem o Harness, quais s
 se rodou testes (falhou e depois passou? o último passou?), tokens e erros; os subagentes saem à parte. Só
 contagens e nomes: nenhum texto de conversa, comando ou saída entra no relatório.
 
-Teste só conta como "passou" com prova: o código de saída do próprio teste ou o resumo dele na saída. Em
-`pytest | tail` o código de saída é o do `tail`; sem o resumo, ou em segundo plano, o resultado é inconclusivo.
+Teste só conta como "passou" com o resumo do executor na saída (`5 passed in 1.2s`), e como "falhou" com o resumo
+ou com o código de saída do próprio teste. Em `pytest | tail` o código de saída é o do `tail`; sem o resumo, ou em
+segundo plano, o resultado é inconclusivo.
 
 **Não é benchmark.** Mostra o que os agentes fizeram, não se a qualidade melhorou; para isso existe o R2
 (SPEC §6). Ausente é null, nunca 0.
@@ -41,17 +42,28 @@ SHELL_TOOLS = {"Bash", "PowerShell"}
 # Comandos que só citam o nome do executor de testes (grep unittest, pip install pytest).
 NOT_A_RUN = re.compile(
     r"^\s*(?:#|(?:\S*[/\\])?(?:grep|egrep|rg|git|gh|cat|bat|sed|awk|head|tail|less|ls|find|echo|printf|which|where|type|"
-    r"pip3?|import|from|select-string|sls|get-content|gc|get-childitem|gci|get-command|write-output|write-host)\b|"
-    r"(?:uv\s+)?pip3?\s|\S*python[\d.]*(?:\.exe)?\s+(?:-\S+\s+)*-c\b)", re.I)
+    r"cd|rm|mv|cp|mkdir|touch|pip3?|import|from|select-string|sls|get-content|gc|get-childitem|gci|get-command|"
+    r"write-output|write-host|remove-item)\b|(?:uv|poetry|npm|pnpm|yarn|bun)\s+(?:add|install|i|ci|pip|remove)\b|"
+    r"\S*python[\d.]*(?:\.exe)?\s+(?:-\S+\s+)*(?:-c|-m\s+pip)\b)|^.*\s--(?:version|help|collect-only|co)\b", re.I)
+COMMENT = re.compile(r"(?:^|(?<=\s))#[^\n]*", re.M)
+LOOP = re.compile(r"^[\s({]*(?:for|while|until|foreach)\b", re.I)
+LOOP_END = re.compile(r"^\s*(?:done\b|\})")
+LOOP_INSIDE = re.compile(r"[\"']\s*(?:for|while|until)\b|\bxargs\b|\s-exec\b|\bforeach(?:-object)?\b", re.I)
+PIPEFAIL = re.compile(r"\bset\s+-\w*o\s+pipefail\b")
+NOT_STARTED = re.compile(r"command not found|is not recognized as|No module named '?(?:pytest|unittest|vitest|jest)\b")
 HEREDOC = re.compile(r"(<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?^\s*\3\b", re.S | re.M)
 QUOTED = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'", re.S)
 SEPARATOR = re.compile(r"&&|\|\||[;&|\n]")
-BACKGROUND = re.compile(r"(?:running in|moved to the) background \(?(?:with )?ID: ")
+BACKGROUND = re.compile(r"^Command .*\b(?:running in|moved to the) background \(?(?:with )?ID: ", re.M)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-RED = re.compile(r"^FAILED \((?:failures|errors|unexpected)|^=*\s*(?:\d+ \w+, )*[1-9]\d* (?:failed|errors?)\b.* in [\d.]+m?s|"
-                 r"^\s*(?:Tests|Test Suites|Test Files):?\s.*\b[1-9]\d* failed", re.M)
-GREEN = re.compile(r"^Ran [1-9]\d* tests? in [\d.]+s\s+OK\b|^=*\s*(?:\d+ \w+, )*[1-9]\d* passed\b.* in [\d.]+m?s|"
-                   r"^\s*Tests:?\s.*\b[1-9]\d* passed", re.M)
+# unittest | pytest | jest e vitest | node --test. `[ \t]*`, não `\s*`: este atravessa linhas e fica quadrático.
+RED = re.compile(r"^FAILED \((?:failures|errors|unexpected)|"
+                 r"^=*[ \t]*(?:\d+ \w+, )*[1-9]\d* (?:failed|errors?)\b.* in [\d.]+m?s|"
+                 r"^[ \t]*(?:Tests|Test Suites|Test Files):?[ \t].*\b[1-9]\d* failed|"
+                 r"^[ \t]*[#ℹ] fail [1-9]", re.M)
+GREEN = re.compile(r"^Ran [1-9]\d* tests? in [\d.]+s\s+OK\b|"
+                   r"^=*[ \t]*(?:\d+ \w+, )*[1-9]\d* passed\b.* in [\d.]+m?s|"
+                   r"^[ \t]*Tests:?[ \t].*\b[1-9]\d* passed|^[ \t]*[#ℹ] pass [1-9]", re.M)
 
 
 # --- utilidades -----------------------------------------------------------------------------------------------
@@ -120,6 +132,9 @@ def test_steps(cmd: str) -> list[tuple[bool, str, str]]:
     cmd = re.sub(r"[\\`]\n", "  ", cmd)
     flat = QUOTED.sub(lambda m: "Q" * len(m.group()), cmd)
     flat = re.sub(r"\d?>&\d|&>>?", lambda m: "R" * len(m.group()), flat)  # 2>&1 não separa comandos
+    for note in reversed(list(COMMENT.finditer(flat))):  # `sleep 5 # espera o pytest`
+        blank = " " * len(note.group())
+        flat, cmd = (t[:note.start()] + blank + t[note.end():] for t in (flat, cmd))
     steps, start = [], 0
     for sep in [*SEPARATOR.finditer(flat), None]:
         text = cmd[start:sep.start() if sep else None]
@@ -133,33 +148,50 @@ def test_steps(cmd: str) -> list[tuple[bool, str, str]]:
     return steps
 
 
+def tests_in_loop(steps: list[tuple[bool, str, str]]) -> bool:
+    """Algum teste está dentro de um laço? Então o texto do comando não diz quantas rodadas houve."""
+    depth = 0
+    for is_test, _, text in steps:
+        if LOOP.match(text):
+            depth += 1
+        elif LOOP_END.match(text):
+            depth = max(0, depth - 1)
+        if is_test and (depth or LOOP_INSIDE.search(text)):
+            return True
+    return False
+
+
 def runs_tests(cmd: str) -> bool:
     return any(step[0] for step in test_steps(cmd))
 
 
-def test_outcome(cmd: str, failed: bool, output: str) -> bool | None:
-    """True/False só com prova; None quando o código de saída não é o do teste e a saída não mostra o resumo."""
-    if BACKGROUND.search(output[:400]):
+def test_outcome(cmd: str, failed: bool | None, output: str) -> bool | None:
+    """True só com o resumo do executor na saída; False com o resumo ou com o código de saída do próprio teste;
+    None sem prova. failed: None quando a ferramenta deu erro sem código de saída (chamada recusada)."""
+    if BACKGROUND.search(output):
         return None  # ainda rodando quando a ferramenta respondeu
     steps = test_steps(cmd)
     first = next((i for i, step in enumerate(steps) if step[0]), None)
     if first is None:
         return None
     tail = steps[first:]
-    pipefail = "pipefail" in cmd
+    pipefail = bool(PIPEFAIL.search(cmd))
     # Dentro de `bash -lc "pytest | tail"` o separador está entre aspas: ele esconde o código do mesmo jeito.
     inner = any(TEST_CMD.search(q) and SEPARATOR.search(q.replace("&&", "")) for step in tail if step[0]
                 for q in QUOTED.findall(step[2]))
     joined = all(sep == "&&" or (sep == "|" and pipefail) for _, sep, _ in tail[:-1]) and tail[-1][1] != "&"
-    if joined and not inner:
-        if not failed:
-            return True
-        if all(step[0] for step in tail):
-            return False
     text = ANSI.sub("", output)
+    own_exit = joined and not inner
+    # o erro só é do teste se nada além dele (ou do filtro de um pipe) rodou
+    test_failed = own_exit and failed and all(s[0] or tail[i - 1][1] == "|" for i, s in enumerate(tail))
+    green = not tests_in_loop(steps) and len(GREEN.findall(text)) >= sum(step[0] for step in tail)
+    if own_exit and failed is False and green:
+        return True  # mesmo com um "FAILED" no meio: é de uma rodada interna, impressa por uma suíte que passou
     if RED.search(text):
         return False
-    return True if len(GREEN.findall(text)) >= sum(step[0] for step in tail) else None
+    if test_failed:
+        return None if NOT_STARTED.search(text) else False
+    return True if green else None
 
 
 def test_summary(results: list[bool | None]) -> dict:
@@ -203,13 +235,13 @@ def claude_session(path: Path, day: dt.date, seen: set[str] | None = None) -> di
         s["client_version"] = e.get("version") or s["client_version"]
         msg = e.get("message") if isinstance(e.get("message"), dict) else {}
         if e.get("type") == "assistant":
+            if msg.get("id") in before:
+                continue
             if e.get("isApiErrorMessage"):
                 api_errors += 1
             model = msg.get("model")
             if isinstance(model, str) and model not in models and not model.startswith("<"):
                 models.append(model)
-            if msg.get("id") in before:
-                continue
             if isinstance(msg.get("usage"), dict) and msg.get("id"):
                 usage_by_msg[msg["id"]] = msg["usage"]
                 own.add(msg["id"])
@@ -229,11 +261,18 @@ def claude_session(path: Path, day: dt.date, seen: set[str] | None = None) -> di
         elif e.get("type") == "user":
             for block in msg.get("content") if isinstance(msg.get("content"), list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_result":
+                    if block.get("tool_use_id") in before:
+                        continue
+                    own.add(block.get("tool_use_id"))
                     if block.get("is_error"):
                         tool_errors += 1
                     cmd = pending.pop(block.get("tool_use_id"), None)
                     if cmd:
-                        tests.append(test_outcome(cmd, bool(block.get("is_error")), result_text(block.get("content"))))
+                        text = result_text(block.get("content"))
+                        failed = bool(block.get("is_error"))
+                        if failed and not re.match(r"\s*Exit code \d", text):
+                            failed = None  # recusada ou interrompida: o erro não é do teste
+                        tests.append(test_outcome(cmd, failed, text))
     if not seen_today:
         return None
     if seen is not None:
@@ -411,8 +450,8 @@ def build_report(day: dt.date, claude_root: Path | None = None, codex_root: Path
             "Mostra comportamento observado nos registros locais, não ganho de qualidade (isso é o benchmark R2).",
             "Skill 'usada' = invocada pela ferramenta Skill ou SKILL.md lido; não prova que o procedimento foi seguido.",
             "Teste = comando reconhecido (pytest, npm test...); suítes com outro nome não são contadas.",
-            "Inconclusivo = o código de saída não é o do teste (ex.: pytest | tail, segundo plano) e a saída não "
-            "mostra o resumo; não é aprovação.",
+            "Passou = o resumo do executor (unittest, pytest, jest, vitest, node) está na saída. Inconclusivo = sem "
+            "resumo e sem código de saída do próprio teste (ex.: pytest | tail, segundo plano); não é aprovação.",
             "Subagentes do Claude saem à parte: não entram nas contagens nem nos tokens das sessões.",
             "Tokens do Claude somam as mensagens da API do dia; os do Codex são a diferença do total acumulado.",
         ],

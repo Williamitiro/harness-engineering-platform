@@ -6,12 +6,6 @@ on:
   # com o push anterior (podia sair verde com o PR vermelho). Um check obrigatório precisa de um resultado só.
   push:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      legacy_mcp:
-        description: "Também rodar a integração do pacote npm legado jev-code (baixa do npm, sem API paga)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -89,21 +83,3 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./
-
-  # jev-code (MCP/Node) é legado (SPEC §7): baixar o pacote do npm em todo PR não traz prova nova.
-  legacy-mcp-integration:
-    if: github.event_name == 'workflow_dispatch' && inputs.legacy_mcp
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: Real upstream MCP protocol integration (no paid API)
-        env:
-          JEV_REAL_INTEGRATION: "1"
-          TYPESAFE_API_KEY: ""
-        run: python -m unittest discover -s tests -p test_jev_real_package.py -v

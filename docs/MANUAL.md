@@ -198,7 +198,8 @@ linha à parte. Para outro dia, use `--date 2026-11-07`; para JSON, use `--json`
 texto das conversas entra no relatório.
 
 **"Inconclusivo" não é aprovação.** Em `pytest | tail`, o código de saída é o do `tail`, não o do teste. O relatório
-só diz "passou" ou "falhou" quando o código é do próprio teste ou quando o resumo dele aparece na saída.
+só diz "passou" quando o resumo do teste (`5 passed in 1.2s`) aparece na saída, e "falhou" quando o resumo ou o código
+de saída do próprio teste mostra a falha.
 
 **O que ele não diz:** se o trabalho ficou melhor (seção 6). Use o relatório para achar problemas de
 funcionamento, como uma skill que nunca é usada ou uma sessão que termina com teste falhando.
@@ -246,7 +247,7 @@ que já não é o mesmo) sai `SKIPPED`, e não é forçado. Sem o "sim", nada é
 | **Conferir** se está tudo certo | `/setup-harness verificar` | compara os arquivos com o recibo e confere os documentos contra a planta; diz OK ou o que corrigir. Sem planta, os documentos ficam "sem planta" (não é erro) e ele oferece fazer uma |
 | **Atualizar** depois de uma versão nova do Harness | §2, "Atualizar para uma versão nova"; depois, em cada repositório: `/setup-harness verificar` | o computador recebe a versão nova; o repositório só muda se a versão nova pedir, e sempre com o seu "sim" |
 | **Remover** do projeto | `/setup-harness remover` | mostra o que vai apagar (só o que ele criou) e pede confirmação |
-| **Ligar a conferência de documentos** (hook, opcional; altera a configuração global) | `python C:\Users\itiro\.harness-engineering\current\scripts\harnessctl.py docs-hook-plan` (prévia), depois o mesmo com `docs-hook-install --apply`; no Codex, aprove o hook em `/hooks`. Rode com o Python do sistema, fora de `.venv` (o hook guarda o caminho dele; `--python` escolhe outro) | o Claude Code e o Codex recusam `.md` no lugar errado e estado acima do teto, só em repositórios com `.harness/docs-policy.json`; `docs-hook-verify` diz se está nas duas ferramentas (código de saída 1 se faltar em alguma) e `docs-hook-remove --apply` tira só a entrada do Harness |
+| **Ligar a conferência de documentos** (hook, opcional; altera a configuração global) | `python C:\Users\itiro\.harness-engineering\current\scripts\harnessctl.py docs-hook-plan` (prévia), depois o mesmo com `docs-hook-install --apply`; no Codex, aprove o hook em `/hooks`. Rode com o Python do sistema, fora de `.venv` (o hook guarda o caminho dele; `--python` escolhe outro) | o Claude Code e o Codex recusam `.md` no lugar errado e estado acima do teto, só em repositórios com `.harness/docs-policy.json`; `docs-hook-verify` diz se está nas duas ferramentas (código de saída 1 se faltar em alguma; rode com o mesmo Python da instalação) e `docs-hook-remove --apply` tira só a entrada do Harness |
 | **Mudar a planta de documentos** (lugar novo, teto maior) | peça ao agente, num **PR só da planta** | o CI julga cada PR pela planta que já está na `main`; a nova vale depois do merge. Assim, um PR não afrouxa a regra que o julga |
 | **Remover do computador** | `python C:\Users\itiro\.harness-engineering\current\scripts\harnessctl.py machine-remove` (prévia) e depois o mesmo comando com `--apply` | apaga só o que o Harness instalou; se você editou algum arquivo, ele para e não apaga nada |
 
@@ -275,7 +276,7 @@ O que você acompanha no dia a dia: o CI verde, a revisão independente de cada 
 | "managed file missing or modified: …/tdd-workflow/SKILL.md" (ou `verification-loop`) ao atualizar | a skill foi apagada ou editada à mão antes da atualização | se editou e quer guardar, copie a sua versão para outro lugar. Depois copie `C:\Users\itiro\.harness-engineering\v1.0.0\vendor\ecc\skills\<nome>\SKILL.md` para `C:\Users\itiro\.agents\skills\<nome>\SKILL.md` e repita o passo 2.3: a atualização a remove |
 | O agente não segue uma regra | a regra não está no `AGENTS.md` do projeto, ou está vaga | escreva-a numa frase no `AGENTS.md`; se o erro se repetir, vire um teste ou check de CI (§4) |
 | "Harness (organização de documentos): … regra lugar" ao gravar um `.md` | o repositório tem `.harness/docs-policy.json` e o arquivo ia para fora dos caminhos dele | normal: o agente grava no caminho que a mensagem indica. Para conferir à mão: `python C:\Users\itiro\.harness-engineering\current\scripts\harnessctl.py docs-check --repo .` |
-| "regra planta: a planta de documentos está inválida" | o `.harness/docs-policy.json` daquele projeto tem um erro (a mensagem diz a linha) | o agente conserta esse arquivo, que é liberado; até lá, nenhum `.md` é gravado naquele repositório. Código e outros repositórios seguem normais |
+| "regra planta: a planta de documentos está inválida" | o `.harness/docs-policy.json` daquele projeto tem um erro (a mensagem diz qual; se for de sintaxe, também a linha) | o agente conserta esse arquivo, que é liberado; até lá, nenhum `.md` é gravado naquele repositório. Código e outros repositórios seguem normais |
 | Quero ver o estado técnico | — | [ESTADO.md](ESTADO.md) |
 
 ---

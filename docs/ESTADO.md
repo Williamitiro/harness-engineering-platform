@@ -20,12 +20,12 @@ Claude Code, instalado; no Codex, **ausente** (`~/.codex` recriada em 25/12, cau
 | Benchmark A/B (R2) | ❄️ congelado | `NOT_RUN` |
 | Linha de base de qualidade | ✅ medida (238 PRs, 24 revisados) | `evidence/HE_R2_BASELINE_QUALIDADE.json` |
 | Plano de métricas | ✅ documento | `metricas/`; `evidence/METRICAS_BASELINE_2026-11-15.json` |
-| Relatório diário | ✅ | 17 testes; MANUAL §4 |
+| Relatório diário | ✅ | 20 testes; MANUAL §4 |
 | CI (Linux + Windows, actions por SHA) | ✅ | `.github/workflows/quality.yml` |
 | **Organização de documentos (HE-DOC-02)**: `docs-plan`, `docs-check` (lugar, orçamento, índice), hook `PreToolUse`+`Stop`, `docs-hook-*`, `action.yml` | ✅ na `v1.3.0`. **Claude Code: PASS** no ensaio real (lugar, orçamento e `Stop`). Codex: `NOT_RUN` | 38 testes offline; revisão do PR #17 (10 achados corrigidos); `evidence/HE_DOC_02_ENSAIO_CLAUDE_2026-11-21.json` |
 | **Caminho único de documentos (HE-DOC-04)**: `setup-harness` com etapa de documentos e limpeza; `project-verify` com `docs` (`null` sem planta) | ✅ desde a `v1.4.1` (duas revisões independentes) | suíte offline PASS; `evidence/HE_DOC_04_VERIFICACAO_2026-11-22.json`, `evidence/HE_DOC_04_1_REVISAO_2026-11-22.json` |
 | **`Stop` vê commit e merge da sessão (HE-DOC-05)** | ✅ código; entra na `v1.5.2` | 5 testes, mutação pega; caso real de 03/12 barrado: `evidence/HE_DOC_05_STOP_2026-12-06.json` |
-| **Travas que falhavam em silêncio (HE-R1-08)**: planta inválida recusa `.md`; CI julga pela planta da base; `docs-hook-verify` sai com 1; relatório sem verde falso e com subagentes | ✅ código; entra na `v1.5.2` | testes que falhavam antes; `evidence/HE_R1_08_VERDE_FALSO_2026-12-26.json` |
+| **Travas que falhavam em silêncio (HE-R1-08)**: planta inválida recusa `.md`; CI julga pela planta da base; `docs-hook-verify` sai com 1; relatório sem verde falso e com subagentes | ✅ código; entra na `v1.5.2` | testes que falhavam antes; revisão (9 achados corrigidos); `evidence/HE_R1_08_VERDE_FALSO_2026-12-26.json` |
 | **Recursos do computador (HE-OPS-01/02)**: `resource-check`, `resource-clean plan/apply`, skill `limpeza-de-disco` | ✅ `v1.5.1` instalada; 22/11: 18,2 → 35,9 GB livres | 51 testes; mutações pegas; `evidence/HE_OPS_01_RESOURCE_CHECK_2026-11-22.json` |
 | JEV via HTTPS | ✅ código; smoke relatado | `scripts/jev_http.py` |
 | Isolamento G1 | ⚠️ só MXC do Codex observado | `evidence/HE_JEV_007A_*.json` |

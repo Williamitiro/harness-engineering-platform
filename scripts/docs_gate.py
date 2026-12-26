@@ -96,6 +96,8 @@ def parse_policy(text: str) -> dict:
         data = json.loads(text.removeprefix("\ufeff"))  # Windows PowerShell 5 writes UTF-8 with BOM
     except json.JSONDecodeError as exc:
         raise PolicyError(f"{POLICY}: JSON inválido (linha {exc.lineno}, coluna {exc.colno})") from exc
+    except (ValueError, RecursionError) as exc:
+        raise PolicyError(f"{POLICY}: JSON inválido ({type(exc).__name__})") from exc
     if not isinstance(data, dict):
         raise PolicyError(f"{POLICY}: precisa ser um objeto JSON")
     places = data.get("places")
@@ -365,9 +367,18 @@ def base_policy(root: Path, rev: str) -> str | None:
     return git(root, "show", f"{rev}:{POLICY}")
 
 
-def run_check_base(root: Path, base: str) -> dict:
+def merged_main(root: Path, pr_head: str | None) -> str | None:
+    """The main a PR was merged with, when HEAD is GitHub's test merge (parents: main, head of the PR)."""
+    if not pr_head:
+        return None
+    parents = git(root, "rev-list", "--parents", "-n", "1", "HEAD").split()[1:]
+    return parents[0] if len(parents) == 2 and parents[1] == pr_head else None
+
+
+def run_check_base(root: Path, base: str, pr_head: str | None = None) -> dict:
     """`check --base` (CI): the policy comes from the base, so a change cannot loosen the rule that judges it
     (HE-R1-08). The policy of the change must still be valid, and rules alone when the base has none."""
+    base = merged_main(root, pr_head) or base  # the base SHA of the event may be older than the merged main
     own = load_policy(root)
     text = base_policy(root, git(root, "merge-base", base, "HEAD").strip())
     try:
@@ -377,7 +388,7 @@ def run_check_base(root: Path, base: str) -> dict:
     policy = before or own
     if policy is None:
         return {"status": "NO_POLICY", "violations": []}
-    return {**run_check(root, policy, base), "policy_changed": before is not None and own != before}
+    return {**run_check(root, policy, base), "policy_changed": before is not None and json.dumps(own) != json.dumps(before)}
 
 
 def run_plan(root: Path) -> dict:
@@ -608,8 +619,12 @@ def hook(event: dict) -> dict | None:
         try:
             policy = load_policy(root) if root else None
         except PolicyError as exc:
-            if since is not None and (root / POLICY).stat().st_mtime < since:
-                return None  # already broken before this session: PreToolUse and CI say so, no turn is held
+            # Already broken before this session: PreToolUse and CI say so, no turn is held. Without a start time
+            # (Linux), what counts is a change not committed yet.
+            touched = ((root / POLICY).stat().st_mtime >= since if since is not None
+                       else bool(git(root, "status", "--porcelain", "--", POLICY).strip()))
+            if not touched:
+                return None
             return {"decision": "block", "reason": format_violations([broken_policy(POLICY, exc)])}
         if policy is None:
             return None
@@ -847,6 +862,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("action", choices=("plan", "check", "verify", "hook-plan", "hook-install", "hook-verify", "hook-remove"))
     parser.add_argument("--repo", type=Path, default=Path("."))
     parser.add_argument("--base", help="check: compare with merge-base(BASE, HEAD) (CI)")
+    parser.add_argument("--pr-head", help="check --base: head SHA of the PR; when HEAD is its merge, main is the base")
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--engine", type=Path, help="hook: docs_gate.py to call (default ~/.harness-engineering/current)")
     parser.add_argument("--python", type=Path, help="hook: interpreter the hook runs with (default: this one)")
@@ -865,7 +881,7 @@ def main(argv: list[str] | None = None) -> int:
                 result = run_verify(root)
             else:
                 policy = None if args.base else load_policy(root)
-                result = (run_check_base(root, args.base) if args.base else
+                result = (run_check_base(root, args.base, args.pr_head) if args.base else
                           {"status": "NO_POLICY", "violations": []} if policy is None else run_check(root, policy))
         print(json.dumps(result, indent=2, ensure_ascii=False))
         if result.get("policy_changed"):

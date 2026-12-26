@@ -274,6 +274,35 @@ class ChecksTests(GateCase):
         self.write("SOLTO.md")  # and the repaired policy is the one that judges
         self.assertEqual(self.rules(self.cli("--base", "base")[1]), [("SOLTO.md", "lugar")])
 
+    def test_ci_judges_a_pr_by_the_main_it_was_merged_with(self):
+        # GitHub checks out the merge of the PR with main; the base SHA of the event may be older than that main,
+        # and then what others already merged was judged by the old policy (independent review of HE-R1-08).
+        self.with_policy()
+        git(self.repo, "branch", "evento")
+        git(self.repo, "checkout", "-q", "-b", "pr")
+        self.write("app.py")
+        self.commit()
+        head = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "checkout", "-q", "-b", "main-nova", "evento")
+        self.write(".harness/docs-policy.json",
+                   json.dumps({**POLICY, "places": {**POLICY["places"], "novo": ["novo/**"]}}))
+        self.commit()
+        self.write("novo/a.md")
+        self.commit()
+        git(self.repo, "merge", "-q", "--no-ff", "--no-edit", "pr")
+        code, result, _ = self.cli("--base", "evento", "--pr-head", head)
+        self.assertEqual((code, result["policy_changed"]), (0, False), result)
+        self.assertEqual(self.cli("--base", "evento", "--pr-head", "0" * 40)[0], 1)  # not that merge: --base rules
+        self.write("SOLTO.md")
+        self.assertEqual(self.cli("--base", "evento", "--pr-head", head)[0], 1)
+
+    def test_ci_sees_a_new_order_of_places_as_a_change_of_policy(self):
+        self.on_branch()  # the order breaks ties between kinds
+        self.write(".harness/docs-policy.json",
+                   json.dumps({**POLICY, "places": dict(reversed(POLICY["places"].items()))}))
+        self.commit()
+        self.assertTrue(self.cli("--base", "base")[1]["policy_changed"])
+
     def test_ci_uses_the_policy_of_the_change_when_the_base_has_none(self):
         self.write("x.txt")
         self.commit()
@@ -737,6 +766,18 @@ class HookTests(GateCase):
         with unittest.mock.patch.object(d, "session_start", return_value=later):
             self.assertIsNone(d.hook({"hook_event_name": "Stop", "cwd": str(self.repo)}))
 
+    def test_stop_without_a_start_time_only_looks_at_an_uncommitted_break(self):
+        self.broken_policy()
+        event = {"hook_event_name": "Stop", "cwd": str(self.repo)}
+        self.assertEqual(d.hook(event)["decision"], "block")
+        self.commit()  # Linux has no start time: a policy that was already broken must not hold every turn
+        self.assertIsNone(d.hook(event))
+
+    def test_absurd_json_is_an_invalid_policy_not_a_crash(self):
+        for text in ("[" * 200_000, '{"schema_version": ' + "1" * 5000 + "}"):
+            with self.assertRaises(d.PolicyError):
+                d.parse_policy(text)
+
     def test_hook_process_denies_with_an_invalid_policy(self):
         self.broken_policy()
         event = {"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": str(self.repo),
@@ -929,6 +970,8 @@ class ThisRepositoryTests(unittest.TestCase):
     def test_action_calls_the_engine(self):
         text = (ROOT / "action.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/docs_gate.py", text)
+        self.assertIn("github.event.pull_request.head.sha", text)
+        self.assertIn("--pr-head", text)
         self.assertIn("check", text)
 
     def test_ci_runs_once_per_commit_so_a_required_check_has_one_result(self):
@@ -937,6 +980,8 @@ class ThisRepositoryTests(unittest.TestCase):
         text = (ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")
         self.assertIn("branches: [main]", text)
         self.assertIn("pull_request:", text)
+        self.assertNotIn("workflow_dispatch", text)  # without a base, docs-check would always be green
+        self.assertNotIn("\n    if:", text)  # a skipped job counts as success in a required check
 
 
 if __name__ == "__main__":
