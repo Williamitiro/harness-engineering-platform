@@ -62,6 +62,18 @@ class RepoLayerTests(unittest.TestCase):
         self.assertIn("rode os testes e o build **deste** projeto", text)
         self.assertIn("Pergunta não é pedido de mudança", text)
 
+    def test_agents_template_asks_for_independent_review_only_on_risky_changes(self):
+        # HE-R1-09: the reviewer did not do the work and gets the request and the diff; other changes skip it.
+        text = AGENTS_TEMPLATE.decode("utf-8")
+        work = " ".join(text[text.index("## Como trabalhar"):text.index("## Limites")].split())
+        rule = work[work.index("- **Mudança de risco**"):]
+        self.assertEqual(rule.strip(), (  # whole text: loose words would also accept the opposite rule
+            "- **Mudança de risco** (login ou permissão, dinheiro, dado pessoal ou de cliente, migração ou exclusão de "
+            "dados, CI ou trava, deploy) termina com uma revisão independente: um agente que não fez o trabalho recebe "
+            "só o pedido e o diff e procura erros. Corrija o que for real e relate o que ele achou; sem subagente, "
+            "relate `NOT_RUN`. Nas outras mudanças, só se o projeto pedir."))
+        self.assertLess(len(AGENTS_TEMPLATE), 4096)  # short on purpose: every session reads it
+
     def test_new_repo_plan_is_read_only(self):
         before = self.snapshot()
         result = h.repo_inspect(self.repo)
@@ -156,10 +168,13 @@ class RepoLayerTests(unittest.TestCase):
         self.assertEqual(h.repo_verify(self.repo)["docs"]["status"], "PASS")  # verify does read: the policy opted in
 
     def test_file_from_an_earlier_approved_template_is_still_removed_exactly(self):
-        # The v1.3.0 template (721abab) is today's minus the "Onde gravar" section; CI checkouts are shallow, so
-        # it is rebuilt here instead of read from history.
-        start, end = AGENTS_TEMPLATE.index(b"## Onde gravar\n"), AGENTS_TEMPLATE.index(b"## Comandos do projeto")
-        old = AGENTS_TEMPLATE[:start] + AGENTS_TEMPLATE[end:]
+        # v1.5.2 is today's template minus the risk rule; v1.3.0 (721abab) also lacks the "Onde gravar" section. CI
+        # checkouts are shallow, so they are rebuilt here instead of read from history.
+        start, end = AGENTS_TEMPLATE.index("- **Mudança de risco**".encode()), AGENTS_TEMPLATE.index(b"\n## Limites")
+        latest = AGENTS_TEMPLATE[:start] + AGENTS_TEMPLATE[end:]
+        self.assertIn(h.digest(latest), h.PAST_TEMPLATE_SHA["AGENTS.md"])
+        start, end = latest.index(b"## Onde gravar\n"), latest.index(b"## Comandos do projeto")
+        old = latest[:start] + latest[end:]
         self.assertIn(h.digest(old), h.PAST_TEMPLATE_SHA["AGENTS.md"])
         self.assertNotEqual(old, AGENTS_TEMPLATE)
         h.repo_attach(self.repo)

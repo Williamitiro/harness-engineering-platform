@@ -121,7 +121,7 @@ O comando é o mesmo para projeto novo e projeto antigo. A skill descobre sozinh
 3. O agente vai:
    - **ler sem alterar nada** e mostrar o que encontrou: se já há `AGENTS.md`, `CLAUDE.md` ou skills próprias;
    - **preservar** as regras que já existem, sem apagar ou reescrever nada seu;
-   - comparar o seu `AGENTS.md` com as 5 regras de trabalho do Harness, mostrar quais faltam e quais já estão
+   - comparar o seu `AGENTS.md` com as 6 regras de trabalho do Harness, mostrar quais faltam e quais já estão
      cobertas, e propor acrescentar só as que faltam, no estilo do seu arquivo;
    - propor os arquivos novos e, se o projeto exigir, criar uma **branch** e um **PR** em vez de mexer na `main`;
    - pedir o seu "sim", aplicar e conferir;
@@ -158,8 +158,9 @@ projeto que exige branch e PR, como a plataforma, rode numa branch nova e faça 
 ## 4. Trabalhar no dia a dia
 
 Depois do setup, **você não faz nada diferente.** Peça as tarefas como sempre. O agente segue as regras do
-`AGENTS.md` do projeto. O modelo do Harness traz cinco: pergunta não é pedido de mudança, só o que foi pedido,
-procurar antes de escrever, teste que reproduz o bug antes da correção e testes do projeto rodados antes do "pronto".
+`AGENTS.md` do projeto. O modelo do Harness traz seis: pergunta não é pedido de mudança, só o que foi pedido,
+procurar antes de escrever, teste que reproduz o bug antes da correção, testes do projeto rodados antes do "pronto" e,
+só em mudança de risco (login, dinheiro, dado de cliente, migração, CI, deploy), revisão independente no final.
 
 Em projeto que **já tinha** `AGENTS.md`, o arquivo é preservado e as regras não são copiadas: o `/setup-harness`
 mostra as que faltam e propõe acrescentá-las, e só edita com o seu "sim" (§3.2). Num projeto já ligado, peça
@@ -167,7 +168,8 @@ mostra as que faltam e propõe acrescentá-las, e só edita com o seu "sim" (§3
 
 **O que garante a qualidade** não é skill: são os testes, o CI e a **revisão independente** de cada PR com código
 (outro agente ou outra sessão revisa o diff antes do merge; por exemplo, o Codex revisando no GitHub ou o
-`/code-review` do Claude Code). No histórico da plataforma, a revisão achou cerca de 1 defeito por PR revisado.
+`/code-review` do Claude Code). A regra de risco do modelo é o mínimo, feito pelo próprio agente ao terminar; ela não
+substitui a revisão do PR. No histórico da plataforma, a revisão achou cerca de 1 defeito por PR revisado.
 
 **Quando algo deve virar regra, teste ou skill.** O sinal é você ter de explicar a mesma coisa ao agente pela
 segunda vez:
@@ -181,6 +183,13 @@ segunda vez:
 
 Skill que o relatório do dia (§4.1) não mostra em uso por 30 dias, remova. Não instale catálogos de skills de
 metodologia genérica: os estudos de 2026 mostram efeito quase nulo nos modelos atuais.
+
+**Lista de bloqueio do Claude Code (HE-R1-09).** Fica em `permissions.deny` do `~/.claude/settings.json` e, pela
+documentação oficial, vale em todo modo de permissão (provada com permissões liberadas). Recusa envio forçado, `git reset --hard`, `git clean -f`, leitura de `.env` e chaves e edição das
+próprias travas. Para atualizar uma pasta, use `git merge --ff-only`; para igualá-la à `main`, `git reset --keep`, que
+recusa apagar arquivo não salvo, mas tira da branch os commits não enviados (veja antes `git log origin/main..HEAD`).
+Protege contra acidente: `bash -c`, script Python e `source .env` escapam. Regras, casos e limites:
+`docs/evidence/HE_R1_09_BLOQUEIOS_2026-12-26.json`. O instalador não a aplica; mudar a lista é ação sua.
 
 ### 4.1. Relatório do dia
 
