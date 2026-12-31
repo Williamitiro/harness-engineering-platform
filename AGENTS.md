@@ -26,6 +26,7 @@ afirmações superadas.
 6. Exigem autorização explícita do usuário: escrever em outro repositório ou na home, push, merge, deploy, chamadas
    pagas, instalar dependências ou alterar configuração global.
 - Disco: tudo que o repo gera fica em `_local\` (fora do Git): `backups\` (guardar; inclui dado de cliente), `artifacts\` (regenerável), `tmp\<curto>` (temporário; quem cria apaga). Nada em `C:\`, `C:\dev` ou no perfil.
+- Repositório novo nasce em `D:\dev\<nome>` (SSD de repositórios; dono, 30/12/2026). Os atuais mudaram para lá em 31/12/2026; `C:\dev` é só um atalho.
 - Arquivo grande ou pouco usado sai de `_local\backups\` para `C:\Users\itiro\OneDrive\10-dev\harness-engineering\backups\`; nenhum outro lugar do OneDrive.
 
 ## Pedidos comuns do usuário
